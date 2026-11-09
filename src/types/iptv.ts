@@ -43,6 +43,7 @@ export interface IptvOrgCategory {
 export interface IptvOrgLanguage {
   code: string;
   name: string;
+  icon?: string;
 }
 
 export interface UserSettings {

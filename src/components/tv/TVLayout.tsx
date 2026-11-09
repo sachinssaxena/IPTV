@@ -61,11 +61,21 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: '#050811',
+    backgroundColor: '#000000',
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
   },
   playerContainer: {
     flex: 1,
     position: 'relative',
+    height: '100%',
+    width: '100%',
+    maxHeight: '100%',
+    backgroundColor: '#000000',
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   controlHeader: {
     position: 'absolute',

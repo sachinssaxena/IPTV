@@ -67,12 +67,14 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   return (
     <Pressable style={styles.container} onPress={handlePressPlayer}>
       {activeChannel?.url ? (
-        <VideoView
-          player={player}
-          style={StyleSheet.absoluteFill}
-          contentFit="contain"
-          nativeControls={false}
-        />
+        <View style={styles.videoWrapper}>
+          <VideoView
+            player={player}
+            style={styles.videoView}
+            contentFit="contain"
+            nativeControls={false}
+          />
+        </View>
       ) : (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>No channel selected</Text>
@@ -153,9 +155,28 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#050811',
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#000000',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  videoWrapper: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  videoView: {
+    width: '100%',
+    height: '100%',
+    maxWidth: '100%',
+    maxHeight: '100%',
+    backgroundColor: '#000000',
   },
   emptyContainer: {
     flex: 1,

@@ -9,7 +9,11 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { usePlaylistStore } from '@/stores/playlistStore';
-import { POPULAR_COUNTRIES, POPULAR_CATEGORIES } from '@/services/playlist/iptvOrgApi';
+import {
+  POPULAR_COUNTRIES,
+  POPULAR_CATEGORIES,
+  POPULAR_LANGUAGES,
+} from '@/services/playlist/iptvOrgApi';
 
 interface OnboardingScreenProps {
   onPlaylistLoaded: () => void;
@@ -23,7 +27,7 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
   const isLoading = usePlaylistStore((state) => state.isLoading);
   const errorMessage = usePlaylistStore((state) => state.errorMessage);
 
-  const [activeTab, setActiveTab] = useState<'countries' | 'categories'>('countries');
+  const [activeTab, setActiveTab] = useState<'countries' | 'categories' | 'languages'>('countries');
   const [customName, setCustomName] = useState('');
   const [customUrl, setCustomUrl] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -39,6 +43,14 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
   const handleSelectCategory = async (id: string, name: string) => {
     setLocalError(null);
     const success = await addIptvOrgPlaylist('category', id, name);
+    if (success) {
+      onPlaylistLoaded();
+    }
+  };
+
+  const handleSelectLanguage = async (code: string, name: string) => {
+    setLocalError(null);
+    const success = await addIptvOrgPlaylist('language', code, name);
     if (success) {
       onPlaylistLoaded();
     }
@@ -99,7 +111,7 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
         <View style={styles.leftColumn}>
           <View style={styles.columnHeader}>
             <Text style={styles.columnTitle}>🌍 Explore iptv-org</Text>
-            {/* Tabs for Countries vs Categories */}
+            {/* Tabs for Countries vs Categories vs Languages */}
             <View style={styles.tabRow}>
               <Pressable
                 style={({ focused }) => [
@@ -135,44 +147,81 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
                   By Category
                 </Text>
               </Pressable>
+              <Pressable
+                style={({ focused }) => [
+                  styles.tab,
+                  activeTab === 'languages' && styles.tabActive,
+                  focused && styles.btnFocused,
+                ]}
+                onPress={() => setActiveTab('languages')}
+              >
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'languages' && styles.tabTextActive,
+                  ]}
+                >
+                  By Language
+                </Text>
+              </Pressable>
             </View>
           </View>
 
           {/* Grid of Preset Cards */}
           <ScrollView contentContainerStyle={styles.gridContent} showsVerticalScrollIndicator={false}>
-            {activeTab === 'countries'
-              ? POPULAR_COUNTRIES.map((country) => (
-                  <Pressable
-                    key={country.code}
-                    style={({ focused }) => [
-                      styles.tile,
-                      focused && styles.tileFocused,
-                    ]}
-                    onPress={() => handleSelectCountry(country.code, country.name)}
-                    disabled={isLoading}
-                  >
-                    <Text style={styles.tileFlag}>{country.flag || '🏳️'}</Text>
-                    <Text style={styles.tileTitle} numberOfLines={1}>
-                      {country.name}
-                    </Text>
-                  </Pressable>
-                ))
-              : POPULAR_CATEGORIES.map((cat) => (
-                  <Pressable
-                    key={cat.id}
-                    style={({ focused }) => [
-                      styles.tile,
-                      focused && styles.tileFocused,
-                    ]}
-                    onPress={() => handleSelectCategory(cat.id, cat.name)}
-                    disabled={isLoading}
-                  >
-                    <Text style={styles.tileFlag}>📺</Text>
-                    <Text style={styles.tileTitle} numberOfLines={1}>
-                      {cat.name}
-                    </Text>
-                  </Pressable>
-                ))}
+            {activeTab === 'countries' &&
+              POPULAR_COUNTRIES.map((country) => (
+                <Pressable
+                  key={country.code}
+                  style={({ focused }) => [
+                    styles.tile,
+                    focused && styles.tileFocused,
+                  ]}
+                  onPress={() => handleSelectCountry(country.code, country.name)}
+                  disabled={isLoading}
+                >
+                  <Text style={styles.tileFlag}>{country.flag || '🏳️'}</Text>
+                  <Text style={styles.tileTitle} numberOfLines={1}>
+                    {country.name}
+                  </Text>
+                </Pressable>
+              ))}
+
+            {activeTab === 'categories' &&
+              POPULAR_CATEGORIES.map((cat) => (
+                <Pressable
+                  key={cat.id}
+                  style={({ focused }) => [
+                    styles.tile,
+                    focused && styles.tileFocused,
+                  ]}
+                  onPress={() => handleSelectCategory(cat.id, cat.name)}
+                  disabled={isLoading}
+                >
+                  <Text style={styles.tileFlag}>📺</Text>
+                  <Text style={styles.tileTitle} numberOfLines={1}>
+                    {cat.name}
+                  </Text>
+                </Pressable>
+              ))}
+
+            {activeTab === 'languages' &&
+              POPULAR_LANGUAGES.map((lang) => (
+                <Pressable
+                  key={lang.code}
+                  style={({ focused }) => [
+                    styles.tile,
+                    focused && styles.tileFocused,
+                  ]}
+                  onPress={() => handleSelectLanguage(lang.code, lang.name)}
+                  disabled={isLoading}
+                >
+                  <Text style={styles.tileFlag}>{lang.icon || '🗣️'}</Text>
+                  <Text style={styles.tileTitle} numberOfLines={1}>
+                    {lang.name}
+                  </Text>
+                </Pressable>
+              ))}
           </ScrollView>
         </View>
 
@@ -245,6 +294,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#050811',
     padding: 32,
+    height: '100%',
+    width: '100%',
   },
   header: {
     marginBottom: 24,
@@ -313,7 +364,7 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   leftColumn: {
-    flex: 1.2,
+    flex: 1.3,
     backgroundColor: '#0F172A',
     borderRadius: 20,
     borderWidth: 1,
@@ -341,6 +392,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
     borderRadius: 10,
     padding: 4,
+    gap: 4,
   },
   tab: {
     flex: 1,
@@ -383,7 +435,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.03 }],
   },
   tileFlag: {
-    fontSize: 24,
+    fontSize: 22,
   },
   tileTitle: {
     color: '#F8FAFC',

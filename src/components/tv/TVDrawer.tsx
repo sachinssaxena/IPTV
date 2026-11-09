@@ -86,6 +86,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps) {
 const styles = StyleSheet.create({
   container: {
     width: 280,
+    height: '100%',
     backgroundColor: '#0A0F1D',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',

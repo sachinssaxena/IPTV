@@ -9,7 +9,7 @@ export const M3UParser = {
 
     try {
       const parsed = parser.parse(m3uContent);
-      return parsed.items.map((item, index) => {
+      const rawChannels: Channel[] = parsed.items.map((item, index) => {
         const id = item.tvg?.id || `${index}-${item.name?.replace(/\s+/g, '_') || 'channel'}`;
         const group = item.group?.title?.trim() || 'General';
         const name = item.name?.trim() || item.tvg?.name?.trim() || `Channel ${index + 1}`;
@@ -21,7 +21,7 @@ export const M3UParser = {
           id: `${id}-${index}`,
           name,
           logo,
-          url: item.url,
+          url: item.url.trim(),
           group,
           tvgId: item.tvg?.id,
           tvgName: item.tvg?.name,
@@ -29,10 +29,48 @@ export const M3UParser = {
           userAgent,
         };
       });
+
+      return this.deduplicateChannels(rawChannels);
     } catch (err) {
       console.warn('iptv-playlist-parser failed, using fallback line parser', err);
-      return this.fallbackParse(m3uContent);
+      return this.deduplicateChannels(this.fallbackParse(m3uContent));
     }
+  },
+
+  /**
+   * Deduplicates channels keeping only distinct ones:
+   * 1. Filters out duplicate stream URLs.
+   * 2. Filters out channels with identical names inside the same group.
+   */
+  deduplicateChannels(channels: Channel[]): Channel[] {
+    const seenUrls = new Set<string>();
+    const seenNameAndGroup = new Set<string>();
+    const distinctList: Channel[] = [];
+
+    for (const channel of channels) {
+      if (!channel.url) continue;
+
+      const cleanUrl = channel.url.trim().toLowerCase();
+      const cleanName = channel.name.trim().toLowerCase();
+      const cleanGroup = channel.group.trim().toLowerCase();
+      const nameGroupKey = `${cleanName}:::${cleanGroup}`;
+
+      // Skip duplicate stream URLs
+      if (seenUrls.has(cleanUrl)) {
+        continue;
+      }
+
+      // Skip duplicate channel names within the same group
+      if (seenNameAndGroup.has(nameGroupKey)) {
+        continue;
+      }
+
+      seenUrls.add(cleanUrl);
+      seenNameAndGroup.add(nameGroupKey);
+      distinctList.push(channel);
+    }
+
+    return distinctList;
   },
 
   async fetchAndParse(url: string): Promise<Channel[]> {
@@ -91,7 +129,7 @@ export const M3UParser = {
             logo: currentChannel.logo,
             group: currentChannel.group || 'General',
             tvgId: currentChannel.tvgId,
-            url: line,
+            url: line.trim(),
           });
           currentChannel = {};
         }

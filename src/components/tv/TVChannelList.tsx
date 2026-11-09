@@ -75,6 +75,7 @@ export function TVChannelList() {
 const styles = StyleSheet.create({
   container: {
     width: 380,
+    height: '100%',
     backgroundColor: '#0F172A',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',

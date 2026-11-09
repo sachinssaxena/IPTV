@@ -20,7 +20,7 @@ interface PlaylistState {
   // Actions
   init: () => Promise<void>;
   loadPlaylist: (playlist: Playlist) => Promise<boolean>;
-  addIptvOrgPlaylist: (type: 'country' | 'category' | 'all', codeOrId: string, name: string) => Promise<boolean>;
+  addIptvOrgPlaylist: (type: 'country' | 'category' | 'language' | 'all', codeOrId: string, name: string) => Promise<boolean>;
   addCustomPlaylist: (name: string, url: string) => Promise<boolean>;
   deletePlaylist: (id: string) => Promise<void>;
   selectCategory: (category: string) => void;
@@ -121,6 +121,8 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
       url = IptvOrgService.getCountryPlaylistUrl(codeOrId);
     } else if (type === 'category') {
       url = IptvOrgService.getCategoryPlaylistUrl(codeOrId);
+    } else if (type === 'language') {
+      url = IptvOrgService.getLanguagePlaylistUrl(codeOrId);
     } else {
       url = IptvOrgService.getIndexPlaylistUrl();
     }

@@ -1,4 +1,4 @@
-import { IptvOrgCategory, IptvOrgCountry } from '@/types/iptv';
+import { IptvOrgCategory, IptvOrgCountry, IptvOrgLanguage } from '@/types/iptv';
 
 const BASE_API_URL = 'https://iptv-org.github.io/api';
 const BASE_PLAYLIST_URL = 'https://iptv-org.github.io/iptv';
@@ -31,6 +31,26 @@ export const POPULAR_CATEGORIES: IptvOrgCategory[] = [
   { id: 'weather', name: 'Weather' },
   { id: 'science', name: 'Science' },
   { id: 'education', name: 'Education' },
+];
+
+export const POPULAR_LANGUAGES: IptvOrgLanguage[] = [
+  { code: 'eng', name: 'English', icon: '🌐' },
+  { code: 'spa', name: 'Spanish (Español)', icon: '🇪🇸' },
+  { code: 'hin', name: 'Hindi (हिन्दी)', icon: '🇮🇳' },
+  { code: 'fra', name: 'French (Français)', icon: '🇫🇷' },
+  { code: 'deu', name: 'German (Deutsch)', icon: '🇩🇪' },
+  { code: 'ara', name: 'Arabic (العربية)', icon: '🇦🇪' },
+  { code: 'por', name: 'Portuguese (Português)', icon: '🇵🇹' },
+  { code: 'rus', name: 'Russian (Русский)', icon: '🇷🇺' },
+  { code: 'zho', name: 'Chinese (中文)', icon: '🇨🇳' },
+  { code: 'jpn', name: 'Japanese (日本語)', icon: '🇯🇵' },
+  { code: 'ita', name: 'Italian (Italiano)', icon: '🇮🇹' },
+  { code: 'kor', name: 'Korean (한국어)', icon: '🇰🇷' },
+  { code: 'tam', name: 'Tamil (தமிழ்)', icon: '🇮🇳' },
+  { code: 'tel', name: 'Telugu (తెలుగు)', icon: '🇮🇳' },
+  { code: 'tur', name: 'Turkish (Türkçe)', icon: '🇹🇷' },
+  { code: 'urd', name: 'Urdu (اردو)', icon: '🇵🇰' },
+  { code: 'ben', name: 'Bengali (বাংলা)', icon: '🇧🇩' },
 ];
 
 export const IptvOrgService = {
@@ -76,6 +96,21 @@ export const IptvOrgService = {
       }));
     } catch {
       return POPULAR_CATEGORIES;
+    }
+  },
+
+  async fetchAllLanguages(): Promise<IptvOrgLanguage[]> {
+    try {
+      const res = await fetch(`${BASE_API_URL}/languages.json`);
+      if (!res.ok) return POPULAR_LANGUAGES;
+      const data = await res.json();
+      return data.map((item: { code: string; name: string }) => ({
+        code: item.code.toLowerCase(),
+        name: item.name,
+        icon: '🗣️',
+      }));
+    } catch {
+      return POPULAR_LANGUAGES;
     }
   },
 };
