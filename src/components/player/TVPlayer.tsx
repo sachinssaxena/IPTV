@@ -1,0 +1,318 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, Text, ActivityIndicator, Pressable, Platform } from 'react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { usePlaylistStore } from '@/stores/playlistStore';
+import { Channel } from '@/types/iptv';
+
+interface TVPlayerProps {
+  onToggleSidebar?: () => void;
+}
+
+export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
+  const activeChannel = usePlaylistStore((state) => state.activeChannel);
+  const switchChannel = usePlaylistStore((state) => state.switchChannel);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [showOSD, setShowOSD] = useState(true);
+  const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const player = useVideoPlayer(activeChannel?.url || '', (p) => {
+    p.loop = true;
+    p.addListener('statusChange', (payload) => {
+      if (payload.status === 'loading') {
+        setIsBuffering(true);
+        setHasError(false);
+      } else if (payload.status === 'readyToPlay') {
+        setIsBuffering(false);
+        setHasError(false);
+        p.play();
+      } else if (payload.status === 'error') {
+        setIsBuffering(false);
+        setHasError(true);
+      }
+    });
+  });
+
+  // When active channel changes, replace stream source
+  useEffect(() => {
+    if (activeChannel?.url) {
+      setHasError(false);
+      setIsBuffering(true);
+      try {
+        player.replace(activeChannel.url);
+        player.play();
+      } catch (e) {
+        console.warn('Error loading channel URL', e);
+      }
+      triggerOSD();
+    }
+  }, [activeChannel?.id]);
+
+  const triggerOSD = () => {
+    setShowOSD(true);
+    if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
+    osdTimerRef.current = setTimeout(() => {
+      setShowOSD(false);
+    }, 4500);
+  };
+
+  const handlePressPlayer = () => {
+    if (showOSD) {
+      setShowOSD(false);
+    } else {
+      triggerOSD();
+    }
+  };
+
+  return (
+    <Pressable style={styles.container} onPress={handlePressPlayer}>
+      {activeChannel?.url ? (
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="contain"
+          nativeControls={false}
+        />
+      ) : (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No channel selected</Text>
+        </View>
+      )}
+
+      {/* Buffering Indicator */}
+      {isBuffering && (
+        <View style={styles.centerOverlay}>
+          <View style={styles.spinnerCard}>
+            <ActivityIndicator size="large" color="#38BDF8" />
+            <Text style={styles.spinnerText}>Buffering stream...</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Error State */}
+      {hasError && (
+        <View style={styles.centerOverlay}>
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>Stream Unavailable</Text>
+            <Text style={styles.errorSubtitle}>
+              Unable to play "{activeChannel?.name}". Stream may be offline or geoblocked.
+            </Text>
+            <View style={styles.actionRow}>
+              <Pressable
+                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
+                onPress={() => switchChannel('next')}
+              >
+                <Text style={styles.actionButtonText}>Next Channel (Down)</Text>
+              </Pressable>
+              <Pressable
+                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
+                onPress={() => {
+                  setHasError(false);
+                  setIsBuffering(true);
+                  if (activeChannel?.url) player.replace(activeChannel.url);
+                }}
+              >
+                <Text style={styles.actionButtonText}>Retry</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* TiVimate-Style On-Screen Display (OSD) Overlay */}
+      {showOSD && activeChannel && (
+        <View style={styles.osdContainer}>
+          <View style={styles.osdTopBar}>
+            <View style={styles.liveBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>LIVE</Text>
+            </View>
+            <Text style={styles.groupBadge}>{activeChannel.group}</Text>
+          </View>
+
+          <View style={styles.osdBottomBar}>
+            <View style={styles.channelMeta}>
+              <Text style={styles.channelName} numberOfLines={1}>
+                {activeChannel.name}
+              </Text>
+              <Text style={styles.channelInfo} numberOfLines={1}>
+                {activeChannel.tvgName || activeChannel.group} • HLS/MPEG Stream
+              </Text>
+            </View>
+
+            <View style={styles.hintContainer}>
+              <Text style={styles.hintText}>◀ Menu   ▲ Next   ▼ Prev   OK OSD</Text>
+            </View>
+          </View>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#050811',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyText: {
+    color: '#64748B',
+    fontSize: 20,
+    fontWeight: '500',
+  },
+  centerOverlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(5, 8, 17, 0.45)',
+  },
+  spinnerCard: {
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    paddingHorizontal: 28,
+    paddingVertical: 20,
+    borderRadius: 16,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+  },
+  spinnerText: {
+    color: '#F8FAFC',
+    marginTop: 12,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  errorCard: {
+    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+    padding: 28,
+    borderRadius: 16,
+    alignItems: 'center',
+    maxWidth: 500,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+  },
+  errorTitle: {
+    color: '#EF4444',
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  errorSubtitle: {
+    color: '#94A3B8',
+    fontSize: 15,
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 22,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  actionButton: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  actionButtonFocused: {
+    backgroundColor: '#38BDF8',
+    borderColor: '#38BDF8',
+  },
+  actionButtonText: {
+    color: '#F8FAFC',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  osdContainer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'space-between',
+    padding: 32,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+  },
+  osdTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    gap: 6,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  liveText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  groupBadge: {
+    backgroundColor: 'rgba(30, 41, 59, 0.85)',
+    color: '#38BDF8',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 6,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  osdBottomBar: {
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    padding: 20,
+    borderRadius: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  channelMeta: {
+    flex: 1,
+    marginRight: 20,
+  },
+  channelName: {
+    color: '#F8FAFC',
+    fontSize: 24,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  channelInfo: {
+    color: '#94A3B8',
+    fontSize: 14,
+  },
+  hintContainer: {
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  hintText: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+});

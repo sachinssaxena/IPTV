@@ -1,0 +1,9 @@
+services:
+  iptv-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iptv-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
