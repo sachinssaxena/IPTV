@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Pressable } from 'react-native';
-import { useVideoPlayer, VideoView, AudioTrack, SubtitleTrack } from 'expo-video';
+import { useVideoPlayer, VideoView, AudioTrack, SubtitleTrack, VideoTrack } from 'expo-video';
 import { usePlaylistStore } from '@/stores/playlistStore';
 import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
+import { QualitySelectorModal, QualityOption } from '@/components/player/QualitySelectorModal';
 
 interface TVPlayerProps {
   onToggleSidebar?: () => void;
@@ -16,11 +17,19 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   const [showOSD, setShowOSD] = useState(true);
   const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Audio & Subtitle Tracks
   const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
   const [currentAudio, setCurrentAudio] = useState<AudioTrack | null>(null);
   const [currentSubtitle, setCurrentSubtitle] = useState<SubtitleTrack | null>(null);
   const [trackModalType, setTrackModalType] = useState<'audio' | 'subtitle' | null>(null);
+
+  // Video Quality Tracks & Presets
+  const [videoTracks, setVideoTracks] = useState<VideoTrack[]>([]);
+  const [currentVideo, setCurrentVideo] = useState<VideoTrack | null>(null);
+  const [selectedQualityId, setSelectedQualityId] = useState<string>('auto');
+  const [selectedQualityLabel, setSelectedQualityLabel] = useState<string>('Auto');
+  const [showQualityModal, setShowQualityModal] = useState<boolean>(false);
 
   const player = useVideoPlayer(activeChannel?.url || '', (p) => {
     p.loop = true;
@@ -34,14 +43,17 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         p.play();
         setAudioTracks(p.availableAudioTracks || []);
         setSubtitleTracks(p.availableSubtitleTracks || []);
+        setVideoTracks(p.availableVideoTracks || []);
         setCurrentAudio(p.audioTrack);
         setCurrentSubtitle(p.subtitleTrack);
+        setCurrentVideo(p.videoTrack);
       } else if (payload.status === 'error') {
         setIsBuffering(false);
         setHasError(true);
       }
     });
 
+    // Track listeners
     p.addListener('availableAudioTracksChange', (payload) => {
       setAudioTracks(payload.availableAudioTracks || []);
     });
@@ -53,6 +65,14 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     });
     p.addListener('subtitleTrackChange', (payload) => {
       setCurrentSubtitle(payload.subtitleTrack);
+    });
+    p.addListener('sourceLoad', (payload) => {
+      setVideoTracks(payload.availableVideoTracks || []);
+      setAudioTracks(payload.availableAudioTracks || []);
+      setSubtitleTracks(payload.availableSubtitleTracks || []);
+    });
+    p.addListener('videoTrackChange', (payload) => {
+      setCurrentVideo(payload.videoTrack);
     });
   });
 
@@ -75,19 +95,36 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     setShowOSD(true);
     if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
     osdTimerRef.current = setTimeout(() => {
-      if (trackModalType === null) {
+      if (trackModalType === null && !showQualityModal) {
         setShowOSD(false);
       }
-    }, 4500);
+    }, 5000);
   };
 
   const handlePressPlayer = () => {
-    if (trackModalType !== null) return;
+    if (trackModalType !== null || showQualityModal) return;
     if (showOSD) {
       setShowOSD(false);
     } else {
       triggerOSD();
     }
+  };
+
+  const handleSelectQuality = (option: QualityOption) => {
+    setSelectedQualityId(option.id);
+    setSelectedQualityLabel(option.badge || option.label);
+    if (option.resolution === null) {
+      player.maxResolution = null;
+    } else {
+      player.maxResolution = option.resolution;
+    }
+  };
+
+  const formatResolutionBadge = () => {
+    if (currentVideo?.size && currentVideo.size.height > 0) {
+      return `${currentVideo.size.height}p`;
+    }
+    return selectedQualityLabel;
   };
 
   return (
@@ -168,8 +205,19 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
               </Text>
             </View>
 
-            {/* Audio & Subtitle Selector Buttons */}
+            {/* Quality, Audio & Subtitle Selector Buttons */}
             <View style={styles.trackButtonsRow}>
+              {/* Quality Button */}
+              <Pressable
+                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                onPress={() => setShowQualityModal(true)}
+              >
+                <Text style={styles.trackPillText}>
+                  ⚙️ {formatResolutionBadge()}
+                </Text>
+              </Pressable>
+
+              {/* Audio Track Button */}
               <Pressable
                 style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
                 onPress={() => setTrackModalType('audio')}
@@ -179,6 +227,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                 </Text>
               </Pressable>
 
+              {/* Subtitle Button */}
               <Pressable
                 style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
                 onPress={() => setTrackModalType('subtitle')}
@@ -213,6 +262,16 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
           player.subtitleTrack = s;
           setCurrentSubtitle(s);
         }}
+      />
+
+      {/* Video Quality Selector Modal */}
+      <QualitySelectorModal
+        visible={showQualityModal}
+        onClose={() => setShowQualityModal(false)}
+        availableTracks={videoTracks}
+        currentTrack={currentVideo}
+        selectedQualityId={selectedQualityId}
+        onSelectQuality={handleSelectQuality}
       />
     </Pressable>
   );
