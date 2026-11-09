@@ -10,6 +10,25 @@ interface TVPlayerProps {
   onToggleSidebar?: () => void;
 }
 
+// Custom HLS loader that routes all segments, keys and playlists through the local CORS proxy
+class ProxyLoader extends Hls.DefaultConfig.loader {
+  constructor(config: any) {
+    super(config);
+    const origLoad = this.load.bind(this);
+    this.load = (context: any, config: any, callbacks: any) => {
+      if (
+        context &&
+        context.url &&
+        !context.url.startsWith('/api/proxy') &&
+        !context.url.includes('/api/proxy')
+      ) {
+        context.url = `/api/proxy?url=${encodeURIComponent(context.url)}`;
+      }
+      origLoad(context, config, callbacks);
+    };
+  }
+}
+
 export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
@@ -142,6 +161,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
       streamUrl.includes('/hls');
 
     if (Hls.isSupported() && isHlsStream) {
+      const proxiedUrl = `/api/proxy?url=${encodeURIComponent(streamUrl)}`;
       const hls = new Hls({
         enableWorker: true,
         maxBufferLength: 30,
@@ -149,10 +169,11 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         liveSyncDurationCount: 3,
         liveMaxLatencyDurationCount: 10,
         startLevel: -1,
+        loader: ProxyLoader,
       });
       hlsRef.current = hls;
 
-      hls.loadSource(streamUrl);
+      hls.loadSource(proxiedUrl);
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
@@ -251,8 +272,8 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         }
       });
     } else {
-      // Direct video playback (Safari native HLS or direct MP4/WebM)
-      video.src = streamUrl;
+      // Direct video playback (proxy URL to prevent CORS blocks on web)
+      video.src = `/api/proxy?url=${encodeURIComponent(streamUrl)}`;
       video.load();
       attemptPlay(video);
     }
@@ -431,10 +452,11 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                   setHasError(false);
                   setIsBuffering(true);
                   if (activeChannel?.url && videoRef.current) {
+                    const proxiedUrl = `/api/proxy?url=${encodeURIComponent(activeChannel.url)}`;
                     if (hlsRef.current) {
-                      hlsRef.current.loadSource(activeChannel.url);
+                      hlsRef.current.loadSource(proxiedUrl);
                     } else {
-                      videoRef.current.src = activeChannel.url;
+                      videoRef.current.src = proxiedUrl;
                       attemptPlay(videoRef.current);
                     }
                   }
