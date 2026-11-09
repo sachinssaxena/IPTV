@@ -34,6 +34,81 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   const [selectedQualityId, setSelectedQualityId] = useState<string>('auto');
   const [selectedQualityLabel, setSelectedQualityLabel] = useState<string>('Auto');
   const [showQualityModal, setShowQualityModal] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1.0);
+
+  // Unmute and Play Helper
+  const attemptPlay = (video: HTMLVideoElement) => {
+    // Attempt unmuted playback first
+    video.muted = false;
+    video.volume = 1.0;
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          setIsMuted(false);
+        })
+        .catch((err) => {
+          console.warn('Browser autoplay blocked unmuted audio:', err.name);
+          // Fall back to muted playback so video continues
+          video.muted = true;
+          setIsMuted(true);
+          video.play().catch((e) => console.warn('Muted autoplay also failed:', e));
+        });
+    }
+  };
+
+  const unmute = () => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = false;
+      video.volume = 1.0;
+      setIsMuted(false);
+      video.play().catch((e) => console.warn('Play error on unmute:', e));
+    }
+  };
+
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (video) {
+      if (video.muted || isMuted) {
+        unmute();
+      } else {
+        video.muted = true;
+        setIsMuted(true);
+      }
+    }
+  };
+
+  // Global listener: on first user interaction anywhere, attempt to unmute
+  useEffect(() => {
+    const handleFirstUserGesture = () => {
+      const video = videoRef.current;
+      if (video && (video.muted || isMuted)) {
+        video.muted = false;
+        video.volume = 1.0;
+        setIsMuted(false);
+      }
+    };
+
+    window.addEventListener('click', handleFirstUserGesture);
+    window.addEventListener('keydown', handleFirstUserGesture);
+    return () => {
+      window.removeEventListener('click', handleFirstUserGesture);
+      window.removeEventListener('keydown', handleFirstUserGesture);
+    };
+  }, [isMuted]);
+
+  // Keyboard shortcut: 'm' or 'M' to toggle mute
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'm' || e.key === 'M') {
+        toggleMute();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMuted]);
 
   // Initialize and load stream whenever activeChannel changes
   useEffect(() => {
@@ -69,8 +144,11 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     if (Hls.isSupported() && isHlsStream) {
       const hls = new Hls({
         enableWorker: true,
-        lowLatencyMode: true,
-        backBufferLength: 90,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 10,
+        startLevel: -1,
       });
       hlsRef.current = hls;
 
@@ -80,11 +158,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
       hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
         setIsBuffering(false);
         setHasError(false);
-        video.play().catch(() => {
-          // Autoplay policy: try muted if unmuted fails
-          video.muted = true;
-          video.play().catch((e) => console.warn('Autoplay error', e));
-        });
+        attemptPlay(video);
 
         // Parse video quality levels from manifest
         if (data.levels && data.levels.length > 0) {
@@ -180,10 +254,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
       // Direct video playback (Safari native HLS or direct MP4/WebM)
       video.src = streamUrl;
       video.load();
-      video.play().catch(() => {
-        video.muted = true;
-        video.play().catch((e) => console.warn('Video play error', e));
-      });
+      attemptPlay(video);
     }
 
     triggerOSD();
@@ -208,6 +279,11 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
 
   const handlePressPlayer = () => {
     if (trackModalType !== null || showQualityModal) return;
+    // If video is muted by browser policy, unmute on click
+    if (isMuted) {
+      unmute();
+      return;
+    }
     if (showOSD) {
       setShowOSD(false);
     } else {
@@ -277,6 +353,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         <View style={styles.videoWrapper}>
           <video
             ref={videoRef}
+            muted={isMuted}
             style={{
               width: '100%',
               height: '100%',
@@ -296,12 +373,31 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
               setIsBuffering(false);
               setHasError(true);
             }}
+            onVolumeChange={(e) => {
+              const v = e.currentTarget;
+              setIsMuted(v.muted || v.volume === 0);
+              setVolume(v.volume);
+            }}
           />
         </View>
       ) : (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>No channel selected</Text>
         </View>
+      )}
+
+      {/* Floating Unmute Notice if Autoplay was forced muted */}
+      {isMuted && activeChannel && (
+        <Pressable
+          style={styles.unmuteBanner}
+          onPress={(e) => {
+            e.stopPropagation();
+            unmute();
+          }}
+        >
+          <Text style={styles.unmuteBannerIcon}>🔇</Text>
+          <Text style={styles.unmuteBannerText}>Click here or press 'M' to unmute</Text>
+        </Pressable>
       )}
 
       {/* Buffering Indicator */}
@@ -339,7 +435,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                       hlsRef.current.loadSource(activeChannel.url);
                     } else {
                       videoRef.current.src = activeChannel.url;
-                      videoRef.current.play();
+                      attemptPlay(videoRef.current);
                     }
                   }
                 }}
@@ -374,6 +470,23 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
 
             {/* Quality, Audio & Subtitle Selector Buttons */}
             <View style={styles.trackButtonsRow}>
+              {/* Sound / Mute Toggle Button */}
+              <Pressable
+                style={({ focused }) => [
+                  styles.trackPill,
+                  isMuted && styles.trackPillMuted,
+                  focused && styles.trackPillFocused,
+                ]}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  toggleMute();
+                }}
+              >
+                <Text style={[styles.trackPillText, isMuted && styles.trackPillMutedText]}>
+                  {isMuted ? '🔇 Unmute' : '🔊 Sound'}
+                </Text>
+              </Pressable>
+
               {/* Quality Button */}
               <Pressable
                 style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
@@ -390,7 +503,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                 onPress={() => setTrackModalType('audio')}
               >
                 <Text style={styles.trackPillText}>
-                  🔊 Audio {audioTracks.length > 1 ? `(${audioTracks.length})` : ''}
+                  🎧 Audio {audioTracks.length > 1 ? `(${audioTracks.length})` : ''}
                 </Text>
               </Pressable>
 
@@ -406,7 +519,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
             </View>
 
             <View style={styles.hintContainer}>
-              <Text style={styles.hintText}>◀ Menu   ▲ Next   ▼ Prev   OK OSD</Text>
+              <Text style={styles.hintText}>◀ Menu   ▲ Next   ▼ Prev   M Mute   OK OSD</Text>
             </View>
           </View>
         </View>
@@ -621,10 +734,47 @@ const styles = StyleSheet.create({
     backgroundColor: '#0284C7',
     borderColor: '#38BDF8',
   },
+  trackPillMuted: {
+    backgroundColor: '#DC2626',
+    borderColor: '#EF4444',
+  },
+  trackPillMutedText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
   trackPillText: {
     color: '#F8FAFC',
     fontSize: 13,
     fontWeight: '600',
+  },
+  unmuteBanner: {
+    position: 'absolute',
+    top: 24,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(220, 38, 38, 0.95)',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 9999,
+    zIndex: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  unmuteBannerIcon: {
+    fontSize: 18,
+    marginRight: 10,
+  },
+  unmuteBannerText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+    letterSpacing: 0.3,
   },
   hintContainer: {
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
