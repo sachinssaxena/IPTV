@@ -231,26 +231,36 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   },
 
   getFilteredChannels: () => {
-    const { channels, selectedCategory, favorites, searchQuery } = get();
+    const {
+      channels = [],
+      selectedCategory = ALL_CHANNELS_CATEGORY,
+      favorites = [],
+      searchQuery = '',
+    } = get();
 
-    let result = channels;
+    let result = channels || [];
 
     // Filter by category
     if (selectedCategory === FAVORITES_CATEGORY) {
       const favSet = new Set(favorites);
-      result = result.filter((c) => favSet.has(c.id));
-    } else if (selectedCategory !== ALL_CHANNELS_CATEGORY) {
-      result = result.filter((c) => c.group.toLowerCase() === selectedCategory.toLowerCase());
+      result = result.filter((c) => c && favSet.has(c.id));
+    } else if (selectedCategory && selectedCategory !== ALL_CHANNELS_CATEGORY) {
+      const targetCategory = (selectedCategory || '').toLowerCase();
+      result = result.filter(
+        (c) => c && (c.group || 'General').toLowerCase() === targetCategory
+      );
     }
 
     // Filter by search query
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (c) =>
-          c.name.toLowerCase().includes(query) ||
-          c.group.toLowerCase().includes(query)
-      );
+    const cleanQuery = (searchQuery || '').toLowerCase().trim();
+    if (cleanQuery) {
+      result = result.filter((c) => {
+        if (!c) return false;
+        const nameMatch = (c.name || '').toLowerCase().includes(cleanQuery);
+        const groupMatch = (c.group || '').toLowerCase().includes(cleanQuery);
+        const tvgNameMatch = (c.tvgName || '').toLowerCase().includes(cleanQuery);
+        return nameMatch || groupMatch || tvgNameMatch;
+      });
     }
 
     return result;

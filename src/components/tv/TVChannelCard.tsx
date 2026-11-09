@@ -47,7 +47,7 @@ export function TVChannelCard({
         ) : (
           <View style={styles.fallbackLogo}>
             <Text style={styles.fallbackText}>
-              {channel.name.slice(0, 2).toUpperCase()}
+              {(channel.name || 'CH').slice(0, 2).toUpperCase()}
             </Text>
           </View>
         )}
@@ -56,10 +56,10 @@ export function TVChannelCard({
       {/* Channel Name & Meta */}
       <View style={styles.infoContainer}>
         <Text style={styles.name} numberOfLines={1}>
-          {channel.name}
+          {channel.name || `Channel ${index + 1}`}
         </Text>
         <Text style={styles.group} numberOfLines={1}>
-          {channel.group}
+          {channel.group || 'General'}
         </Text>
       </View>
 

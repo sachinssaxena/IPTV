@@ -1,11 +1,10 @@
-import React from 'react';
-import { StyleSheet, View, Text, FlatList, TextInput } from 'react-native';
-import { usePlaylistStore } from '@/stores/playlistStore';
+import React, { useMemo } from 'react';
+import { StyleSheet, View, Text, FlatList, TextInput, Pressable } from 'react-native';
+import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 import { TVChannelCard } from '@/components/tv/TVChannelCard';
-import { Channel } from '@/types/iptv';
 
 export function TVChannelList() {
-  const filteredChannels = usePlaylistStore((state) => state.getFilteredChannels());
+  const channels = usePlaylistStore((state) => state.channels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const favorites = usePlaylistStore((state) => state.favorites);
@@ -13,6 +12,36 @@ export function TVChannelList() {
   const toggleFavorite = usePlaylistStore((state) => state.toggleFavorite);
   const searchQuery = usePlaylistStore((state) => state.searchQuery);
   const setSearchQuery = usePlaylistStore((state) => state.setSearchQuery);
+
+  // Compute filtered channels safely with useMemo
+  const filteredChannels = useMemo(() => {
+    let result = channels || [];
+
+    // Filter by category
+    if (selectedCategory === FAVORITES_CATEGORY) {
+      const favSet = new Set(favorites || []);
+      result = result.filter((c) => c && favSet.has(c.id));
+    } else if (selectedCategory && selectedCategory !== ALL_CHANNELS_CATEGORY) {
+      const targetCategory = (selectedCategory || '').toLowerCase();
+      result = result.filter(
+        (c) => c && (c.group || 'General').toLowerCase() === targetCategory
+      );
+    }
+
+    // Filter by search query
+    const cleanQuery = (searchQuery || '').toLowerCase().trim();
+    if (cleanQuery) {
+      result = result.filter((c) => {
+        if (!c) return false;
+        const nameMatch = (c.name || '').toLowerCase().includes(cleanQuery);
+        const groupMatch = (c.group || '').toLowerCase().includes(cleanQuery);
+        const tvgNameMatch = (c.tvgName || '').toLowerCase().includes(cleanQuery);
+        return nameMatch || groupMatch || tvgNameMatch;
+      });
+    }
+
+    return result;
+  }, [channels, selectedCategory, favorites, searchQuery]);
 
   return (
     <View style={styles.container}>
@@ -27,14 +56,26 @@ export function TVChannelList() {
           </Text>
         </View>
 
-        {/* Search input filter */}
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Filter channels..."
-          placeholderTextColor="#64748B"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
+        {/* Search input filter with clear button */}
+        <View style={styles.searchContainer}>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Filter channels..."
+            placeholderTextColor="#64748B"
+            value={searchQuery || ''}
+            onChangeText={(text) => setSearchQuery(text || '')}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {Boolean(searchQuery) && (
+            <Pressable
+              style={styles.clearSearchBtn}
+              onPress={() => setSearchQuery('')}
+            >
+              <Text style={styles.clearSearchText}>✕</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {/* Channel List */}
@@ -50,10 +91,10 @@ export function TVChannelList() {
       ) : (
         <FlatList
           data={filteredChannels}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item, index) => `${item?.id || 'channel'}-${index}`}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          initialNumToRender={10}
+          initialNumToRender={12}
           maxToRenderPerBatch={10}
           windowSize={5}
           renderItem={({ item, index }) => (
@@ -61,7 +102,7 @@ export function TVChannelList() {
               channel={item}
               index={index}
               isActive={activeChannel?.id === item.id}
-              isFavorite={favorites.includes(item.id)}
+              isFavorite={(favorites || []).includes(item.id)}
               onSelect={selectChannel}
               onToggleFavorite={toggleFavorite}
             />
@@ -96,15 +137,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
+  searchContainer: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
   searchInput: {
     backgroundColor: '#1E293B',
     borderRadius: 8,
     paddingHorizontal: 14,
+    paddingRight: 36,
     paddingVertical: 10,
     color: '#F8FAFC',
     fontSize: 14,
     borderWidth: 1,
     borderColor: '#334155',
+  },
+  clearSearchBtn: {
+    position: 'absolute',
+    right: 10,
+    padding: 6,
+  },
+  clearSearchText: {
+    color: '#94A3B8',
+    fontSize: 14,
+    fontWeight: '700',
   },
   listContent: {
     paddingBottom: 40,
