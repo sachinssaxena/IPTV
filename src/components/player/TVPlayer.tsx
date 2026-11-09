@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, Pressable, Platform } from 'react-native';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { StyleSheet, View, Text, ActivityIndicator, Pressable } from 'react-native';
+import { useVideoPlayer, VideoView, AudioTrack, SubtitleTrack } from 'expo-video';
 import { usePlaylistStore } from '@/stores/playlistStore';
-import { Channel } from '@/types/iptv';
+import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
 
 interface TVPlayerProps {
   onToggleSidebar?: () => void;
@@ -16,6 +16,12 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   const [showOSD, setShowOSD] = useState(true);
   const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([]);
+  const [subtitleTracks, setSubtitleTracks] = useState<SubtitleTrack[]>([]);
+  const [currentAudio, setCurrentAudio] = useState<AudioTrack | null>(null);
+  const [currentSubtitle, setCurrentSubtitle] = useState<SubtitleTrack | null>(null);
+  const [trackModalType, setTrackModalType] = useState<'audio' | 'subtitle' | null>(null);
+
   const player = useVideoPlayer(activeChannel?.url || '', (p) => {
     p.loop = true;
     p.addListener('statusChange', (payload) => {
@@ -26,10 +32,27 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         setIsBuffering(false);
         setHasError(false);
         p.play();
+        setAudioTracks(p.availableAudioTracks || []);
+        setSubtitleTracks(p.availableSubtitleTracks || []);
+        setCurrentAudio(p.audioTrack);
+        setCurrentSubtitle(p.subtitleTrack);
       } else if (payload.status === 'error') {
         setIsBuffering(false);
         setHasError(true);
       }
+    });
+
+    p.addListener('availableAudioTracksChange', (payload) => {
+      setAudioTracks(payload.availableAudioTracks || []);
+    });
+    p.addListener('audioTrackChange', (payload) => {
+      setCurrentAudio(payload.audioTrack);
+    });
+    p.addListener('availableSubtitleTracksChange', (payload) => {
+      setSubtitleTracks(payload.availableSubtitleTracks || []);
+    });
+    p.addListener('subtitleTrackChange', (payload) => {
+      setCurrentSubtitle(payload.subtitleTrack);
     });
   });
 
@@ -52,11 +75,14 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     setShowOSD(true);
     if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
     osdTimerRef.current = setTimeout(() => {
-      setShowOSD(false);
+      if (trackModalType === null) {
+        setShowOSD(false);
+      }
     }, 4500);
   };
 
   const handlePressPlayer = () => {
+    if (trackModalType !== null) return;
     if (showOSD) {
       setShowOSD(false);
     } else {
@@ -138,8 +164,29 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                 {activeChannel.name}
               </Text>
               <Text style={styles.channelInfo} numberOfLines={1}>
-                {activeChannel.tvgName || activeChannel.group} • HLS/MPEG Stream
+                {activeChannel.tvgName || activeChannel.group} • Live Stream
               </Text>
+            </View>
+
+            {/* Audio & Subtitle Selector Buttons */}
+            <View style={styles.trackButtonsRow}>
+              <Pressable
+                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                onPress={() => setTrackModalType('audio')}
+              >
+                <Text style={styles.trackPillText}>
+                  🔊 Audio {audioTracks.length > 1 ? `(${audioTracks.length})` : ''}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                onPress={() => setTrackModalType('subtitle')}
+              >
+                <Text style={styles.trackPillText}>
+                  💬 Subs {currentSubtitle ? `[${currentSubtitle.language.toUpperCase()}]` : subtitleTracks.length > 0 ? `(${subtitleTracks.length})` : ''}
+                </Text>
+              </Pressable>
             </View>
 
             <View style={styles.hintContainer}>
@@ -148,6 +195,25 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
           </View>
         </View>
       )}
+
+      {/* Audio / Subtitle Track Selector Modal */}
+      <TrackSelectorModal
+        visible={trackModalType !== null}
+        type={trackModalType || 'audio'}
+        onClose={() => setTrackModalType(null)}
+        audioTracks={audioTracks}
+        currentAudioTrack={currentAudio}
+        onSelectAudioTrack={(t) => {
+          player.audioTrack = t;
+          setCurrentAudio(t);
+        }}
+        subtitleTracks={subtitleTracks}
+        currentSubtitleTrack={currentSubtitle}
+        onSelectSubtitleTrack={(s) => {
+          player.subtitleTrack = s;
+          setCurrentSubtitle(s);
+        }}
+      />
     </Pressable>
   );
 }
@@ -303,27 +369,49 @@ const styles = StyleSheet.create({
   },
   osdBottomBar: {
     backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    padding: 20,
+    padding: 16,
     borderRadius: 16,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
+    gap: 16,
   },
   channelMeta: {
     flex: 1,
-    marginRight: 20,
   },
   channelName: {
     color: '#F8FAFC',
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
     marginBottom: 4,
   },
   channelInfo: {
     color: '#94A3B8',
-    fontSize: 14,
+    fontSize: 13,
+  },
+  trackButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  trackPill: {
+    backgroundColor: 'rgba(30, 41, 59, 0.95)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.3)',
+  },
+  trackPillFocused: {
+    backgroundColor: '#0284C7',
+    borderColor: '#38BDF8',
+  },
+  trackPillText: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '600',
   },
   hintContainer: {
     backgroundColor: 'rgba(0, 0, 0, 0.4)',
@@ -333,7 +421,7 @@ const styles = StyleSheet.create({
   },
   hintText: {
     color: '#CBD5E1',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500',
   },
 });
