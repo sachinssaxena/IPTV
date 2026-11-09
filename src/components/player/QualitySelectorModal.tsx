@@ -20,15 +20,6 @@ interface QualitySelectorModalProps {
   onSelectQuality: (option: QualityOption) => void;
 }
 
-const PRESET_QUALITIES: QualityOption[] = [
-  { id: 'auto', label: 'Auto (Recommended - Adaptive)', resolution: null, badge: 'AUTO' },
-  { id: '2160p', label: '4K Ultra HD (2160p)', resolution: { width: 3840, height: 2160 }, badge: '4K' },
-  { id: '1080p', label: 'Full HD (1080p)', resolution: { width: 1920, height: 1080 }, badge: '1080p' },
-  { id: '720p', label: 'HD (720p)', resolution: { width: 1280, height: 720 }, badge: '720p' },
-  { id: '480p', label: 'Standard (480p)', resolution: { width: 854, height: 480 }, badge: '480p' },
-  { id: '360p', label: 'Low (360p)', resolution: { width: 640, height: 360 }, badge: '360p' },
-];
-
 export function QualitySelectorModal({
   visible,
   onClose,
@@ -37,35 +28,83 @@ export function QualitySelectorModal({
   selectedQualityId,
   onSelectQuality,
 }: QualitySelectorModalProps) {
-  // Build dynamic options list:
-  // If the stream supplied distinct video tracks with known resolutions, show them!
+  // Only build options that are genuinely supported by the stream
   const hasStreamTracks = availableTracks && availableTracks.length > 0;
 
-  const dynamicTracks: QualityOption[] = hasStreamTracks
-    ? availableTracks.map((track, idx) => {
-        const height = track.size?.height || 0;
-        const width = track.size?.width || 0;
-        const label = height > 0 ? `${height}p (${width}×${height})` : `Stream Profile ${idx + 1}`;
-        const fps = track.frameRate ? ` • ${Math.round(track.frameRate)}fps` : '';
-        const mbps = track.bitrate ? ` • ${(track.bitrate / 1000000).toFixed(1)} Mbps` : '';
-
-        return {
-          id: track.id || `track-${idx}`,
-          label: `${label}${fps}${mbps}`,
-          resolution: width > 0 && height > 0 ? { width, height } : null,
-          badge: height >= 2160 ? '4K' : height >= 1080 ? 'FHD' : height >= 720 ? 'HD' : 'SD',
-          bitrate: track.bitrate,
-          frameRate: track.frameRate,
-        };
+  // Sort available tracks from highest resolution down to lowest
+  const sortedTracks = hasStreamTracks
+    ? [...availableTracks].sort((a, b) => {
+        const heightA = a.size?.height || 0;
+        const heightB = b.size?.height || 0;
+        if (heightB !== heightA) return heightB - heightA;
+        return (b.bitrate || 0) - (a.bitrate || 0);
       })
     : [];
 
-  const options: QualityOption[] = hasStreamTracks
-    ? [
-        { id: 'auto', label: 'Auto (Recommended - Adaptive)', resolution: null, badge: 'AUTO' },
-        ...dynamicTracks,
-      ]
-    : PRESET_QUALITIES;
+  const streamQualityOptions: QualityOption[] = [];
+
+  if (sortedTracks.length > 1) {
+    // If stream provides multiple adaptive tracks, offer Auto (ABR) + each track
+    streamQualityOptions.push({
+      id: 'auto',
+      label: 'Auto (Adaptive Bitrate - Stream Recommended)',
+      resolution: null,
+      badge: 'AUTO',
+    });
+
+    sortedTracks.forEach((track, idx) => {
+      const height = track.size?.height || 0;
+      const width = track.size?.width || 0;
+      const resLabel = height > 0 ? `${height}p (${width}×${height})` : `Stream Profile ${idx + 1}`;
+      const fps = track.frameRate ? ` • ${Math.round(track.frameRate)}fps` : '';
+      const mbps = track.bitrate ? ` • ${(track.bitrate / 1000000).toFixed(1)} Mbps` : '';
+
+      streamQualityOptions.push({
+        id: track.id || `track-${idx}-${height}`,
+        label: `${resLabel}${fps}${mbps}`,
+        resolution: width > 0 && height > 0 ? { width, height } : null,
+        badge: height >= 2160 ? '4K' : height >= 1080 ? 'FHD' : height >= 720 ? 'HD' : height > 0 ? `${height}p` : 'SD',
+        bitrate: track.bitrate,
+        frameRate: track.frameRate,
+      });
+    });
+  } else if (sortedTracks.length === 1) {
+    // Exactly one track supplied
+    const track = sortedTracks[0];
+    const height = track.size?.height || 0;
+    const width = track.size?.width || 0;
+    const resLabel = height > 0 ? `${height}p (${width}×${height})` : 'Single Stream Profile';
+    const fps = track.frameRate ? ` • ${Math.round(track.frameRate)}fps` : '';
+
+    streamQualityOptions.push({
+      id: track.id || 'single-track',
+      label: `${resLabel}${fps}`,
+      resolution: width > 0 && height > 0 ? { width, height } : null,
+      badge: height > 0 ? `${height}p` : 'DEFAULT',
+      bitrate: track.bitrate,
+      frameRate: track.frameRate,
+    });
+  } else if (currentTrack?.size && currentTrack.size.height > 0) {
+    // Track from currently playing metadata
+    const height = currentTrack.size.height;
+    const width = currentTrack.size.width;
+    streamQualityOptions.push({
+      id: 'current',
+      label: `${height}p (${width}×${height}) • Direct Stream Source`,
+      resolution: { width, height },
+      badge: height >= 1080 ? 'FHD' : height >= 720 ? 'HD' : `${height}p`,
+    });
+  } else {
+    // Default fallback when metadata is still being probed
+    streamQualityOptions.push({
+      id: 'auto',
+      label: 'Default Stream Quality (Original Broadcast)',
+      resolution: null,
+      badge: 'LIVE',
+    });
+  }
+
+  const isSingleQuality = streamQualityOptions.length === 1;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -74,11 +113,11 @@ export function QualitySelectorModal({
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>⚙️ Select Video Quality</Text>
+              <Text style={styles.title}>⚙️ Stream Video Quality</Text>
               <Text style={styles.subtitle}>
-                {hasStreamTracks
-                  ? `${availableTracks.length} discrete resolutions supplied by stream`
-                  : 'Cap playback quality to match your bandwidth'}
+                {isSingleQuality
+                  ? 'This channel broadcasts at a single fixed stream resolution'
+                  : `${sortedTracks.length} quality profiles supplied by stream`}
               </Text>
             </View>
             <Pressable
@@ -89,11 +128,11 @@ export function QualitySelectorModal({
             </Pressable>
           </View>
 
-          {/* Current track indicator if known */}
+          {/* Current track indicator */}
           {currentTrack?.size && currentTrack.size.height > 0 && (
             <View style={styles.currentInfoBox}>
               <Text style={styles.currentInfoText}>
-                Currently Playing:{' '}
+                Active Resolution:{' '}
                 <Text style={styles.currentInfoHighlight}>
                   {currentTrack.size.height}p ({currentTrack.size.width}×{currentTrack.size.height})
                   {currentTrack.frameRate ? ` @ ${Math.round(currentTrack.frameRate)}fps` : ''}
@@ -102,13 +141,13 @@ export function QualitySelectorModal({
             </View>
           )}
 
-          {/* Quality Options List */}
+          {/* Quality Options List - Strictly from Stream */}
           <FlatList
-            data={options}
+            data={streamQualityOptions}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
             renderItem={({ item }) => {
-              const isSelected = selectedQualityId === item.id;
+              const isSelected = isSingleQuality || selectedQualityId === item.id;
 
               return (
                 <Pressable

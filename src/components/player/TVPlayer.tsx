@@ -81,6 +81,8 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     if (activeChannel?.url) {
       setHasError(false);
       setIsBuffering(true);
+      setSelectedQualityId('auto');
+      setSelectedQualityLabel('Auto');
       try {
         player.replace(activeChannel.url);
         player.play();
