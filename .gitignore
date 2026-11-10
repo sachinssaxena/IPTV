@@ -9,24 +9,36 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native & Android build outputs
 *.orig.*
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
+*.apk
+*.aab
+*.ap_
+android/build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+android/app/.cxx/
+android/local.properties
+android/gradle/gradle-daemon-jvm.properties
 
 # Metro
 .metro-health-check*
 
-# debug
+# debug & logs
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+*.log
 
-# macOS
+# macOS & Windows
 .DS_Store
+Thumbs.db
 *.pem
 
 # local env files
