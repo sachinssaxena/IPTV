@@ -92,6 +92,7 @@ iptv/
 │   │   │   └── TVPlayer.web.tsx    # Web player (hls.js + ProxyLoader + HTML5 <video>)
 │   │   └── tv/
 │   │       ├── PlaylistModal.tsx
+│   │       ├── SearchModal.tsx
 │   │       ├── TVChannelCard.tsx
 │   │       ├── TVChannelList.tsx
 │   │       ├── TVDrawer.tsx
@@ -109,8 +110,11 @@ iptv/
 │   ├── stubs/                      # Metro compatibility stubs for react-native-tvos
 │   │   ├── setup-env.js
 │   │   └── unstable-internals.js
-│   └── types/
-│       └── iptv.ts                 # Core TypeScript interfaces
+│   ├── types/
+│   │   └── iptv.ts                 # Core TypeScript interfaces
+│   └── utils/
+│       ├── tv.ts                   # Native TVFocusGuideView & useTVEventHandler
+│       └── tv.web.ts               # Web pass-through & keyboard arrow bindings
 ├── app.json                        # Expo config + @react-native-tvos/config-tv + build properties
 ├── docker-compose.yml              # Nginx container deployment for static web build
 ├── Dockerfile                      # Multi-stage Node 22 + Nginx web build
@@ -208,9 +212,12 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 | Input | Action |
 | :--- | :--- |
-| **D-Pad / Click** on channel card | Switch to channel |
+| **D-Pad Left / Right** (Browse Mode) | Move between Categories Drawer ↔ Channel List; **Right** from Channel List enters Fullscreen |
+| **OK / Center** on new channel | Preview channel in the video pane |
+| **OK / Center ×2** (active channel or double-press) | Toggle **Fullscreen** playback |
+| **D-Pad Left** / **Back** (Fullscreen) | Exit Fullscreen back to Channel List |
+| **D-Pad Right** / **OK** (Fullscreen, OSD hidden) | Show Fullscreen OSD (`☰ Channels`, `⚙️ Quality`, `🔊 Audio`, `💬 Subs`) |
+| **D-Pad Up / Down** (Fullscreen, OSD hidden) | Switch to Next / Previous channel |
 | **Long Press** on channel card | Toggle Favorite (`★`) |
-| **OK / Click** on player | Toggle On-Screen Display (OSD) or unmute if autoplay-muted |
 | **`M` key** (Web) | Toggle Mute / Unmute |
-| **Fullscreen / Show Channels pill** | Hide or reveal the Category Drawer & Channel List |
 | **Trash button** in Playlist Modal | First press arms confirmation (`Confirm?`), second press deletes playlist |

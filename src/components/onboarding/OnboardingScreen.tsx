@@ -14,6 +14,7 @@ import {
   POPULAR_CATEGORIES,
   POPULAR_LANGUAGES,
 } from '@/services/playlist/iptvOrgApi';
+import { TVFocusGuideView } from '@/utils/tv';
 
 interface OnboardingScreenProps {
   onPlaylistLoaded: () => void;
@@ -108,7 +109,7 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
       {/* Main 2-Column Side-by-Side Container */}
       <View style={styles.columnsContainer}>
         {/* LEFT COLUMN: Explore iptv-org */}
-        <View style={styles.leftColumn}>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft style={styles.leftColumn}>
           <View style={styles.columnHeader}>
             <Text style={styles.columnTitle}>🌍 Explore iptv-org</Text>
             {/* Tabs for Countries vs Categories vs Languages */}
@@ -170,9 +171,10 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
           {/* Grid of Preset Cards */}
           <ScrollView contentContainerStyle={styles.gridContent} showsVerticalScrollIndicator={false}>
             {activeTab === 'countries' &&
-              POPULAR_COUNTRIES.map((country) => (
+              POPULAR_COUNTRIES.map((country, idx) => (
                 <Pressable
                   key={country.code}
+                  hasTVPreferredFocus={idx === 0}
                   style={({ focused }) => [
                     styles.tile,
                     focused && styles.tileFocused,
@@ -223,67 +225,69 @@ export function OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: Onb
                 </Pressable>
               ))}
           </ScrollView>
-        </View>
+        </TVFocusGuideView>
 
         {/* RIGHT COLUMN: Bring Your Own M3U */}
-        <View style={styles.rightColumn}>
-          <Text style={styles.columnTitle}>📂 Bring Your Own M3U</Text>
-          <Text style={styles.columnDesc}>
-            Add any standard M3U or M3U8 streaming playlist URL from your IPTV provider.
-          </Text>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusRight style={styles.rightColumn}>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <Text style={styles.columnTitle}>📂 Bring Your Own M3U</Text>
+            <Text style={styles.columnDesc}>
+              Add any standard M3U or M3U8 streaming playlist URL from your IPTV provider.
+            </Text>
 
-          <View style={styles.formGroup}>
-            <Text style={styles.inputLabel}>PLAYLIST NAME (OPTIONAL)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. My Premium IPTV"
-              placeholderTextColor="#64748B"
-              value={customName}
-              onChangeText={setCustomName}
-              editable={!isLoading}
-            />
-          </View>
+            <View style={styles.formGroup}>
+              <Text style={styles.inputLabel}>PLAYLIST NAME (OPTIONAL)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. My Premium IPTV"
+                placeholderTextColor="#64748B"
+                value={customName}
+                onChangeText={setCustomName}
+                editable={!isLoading}
+              />
+            </View>
 
-          <View style={styles.formGroup}>
-            <Text style={styles.inputLabel}>M3U / M3U8 PLAYLIST URL</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="https://example.com/playlist.m3u8"
-              placeholderTextColor="#64748B"
-              value={customUrl}
-              onChangeText={setCustomUrl}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isLoading}
-            />
-          </View>
+            <View style={styles.formGroup}>
+              <Text style={styles.inputLabel}>M3U / M3U8 PLAYLIST URL</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="https://example.com/playlist.m3u8"
+                placeholderTextColor="#64748B"
+                value={customUrl}
+                onChangeText={setCustomUrl}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!isLoading}
+              />
+            </View>
 
-          <Pressable
-            style={({ focused }) => [styles.submitButton, focused && styles.btnFocused]}
-            onPress={handleAddCustom}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitButtonText}>Add & Launch TV</Text>
-            )}
-          </Pressable>
+            <Pressable
+              style={({ focused }) => [styles.submitButton, focused && styles.btnFocused]}
+              onPress={handleAddCustom}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitButtonText}>Add & Launch TV</Text>
+              )}
+            </Pressable>
 
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR QUICK TEST</Text>
-            <View style={styles.dividerLine} />
-          </View>
+            <View style={styles.divider}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>OR QUICK TEST</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
-          <Pressable
-            style={({ focused }) => [styles.demoButton, focused && styles.btnFocused]}
-            onPress={handleLoadDemo}
-            disabled={isLoading}
-          >
-            <Text style={styles.demoButtonText}>⚡ Quick Launch Free News Channels</Text>
-          </Pressable>
-        </View>
+            <Pressable
+              style={({ focused }) => [styles.demoButton, focused && styles.btnFocused]}
+              onPress={handleLoadDemo}
+              disabled={isLoading}
+            >
+              <Text style={styles.demoButtonText}>⚡ Quick Launch Free News Channels</Text>
+            </Pressable>
+          </ScrollView>
+        </TVFocusGuideView>
       </View>
     </View>
   );
@@ -293,22 +297,22 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#050811',
-    padding: 32,
+    padding: 18,
     height: '100%',
     width: '100%',
   },
   header: {
-    marginBottom: 24,
+    marginBottom: 12,
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 6,
+    gap: 10,
+    marginBottom: 4,
   },
   appTitle: {
     color: '#F8FAFC',
-    fontSize: 32,
+    fontSize: 24,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
@@ -317,95 +321,95 @@ const styles = StyleSheet.create({
   },
   badge: {
     backgroundColor: 'rgba(56, 189, 248, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.4)',
   },
   badgeText: {
     color: '#38BDF8',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   cancelBtn: {
     marginLeft: 'auto',
     backgroundColor: '#1E293B',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   cancelText: {
     color: '#F8FAFC',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   subtitle: {
     color: '#94A3B8',
-    fontSize: 15,
+    fontSize: 12,
   },
   errorBox: {
     backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    padding: 12,
-    borderRadius: 10,
+    padding: 8,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.4)',
-    marginBottom: 20,
+    marginBottom: 12,
   },
   errorText: {
     color: '#EF4444',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
     textAlign: 'center',
   },
   columnsContainer: {
     flex: 1,
     flexDirection: 'row',
-    gap: 24,
+    gap: 16,
   },
   leftColumn: {
     flex: 1.3,
     backgroundColor: '#0F172A',
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 20,
+    padding: 14,
   },
   columnHeader: {
-    marginBottom: 16,
-    gap: 12,
+    marginBottom: 10,
+    gap: 8,
   },
   columnTitle: {
     color: '#F8FAFC',
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
   },
   columnDesc: {
     color: '#94A3B8',
-    fontSize: 13,
-    marginTop: 4,
-    marginBottom: 20,
-    lineHeight: 18,
+    fontSize: 12,
+    marginTop: 2,
+    marginBottom: 12,
+    lineHeight: 16,
   },
   tabRow: {
     flexDirection: 'row',
     backgroundColor: '#1E293B',
-    borderRadius: 10,
-    padding: 4,
+    borderRadius: 8,
+    padding: 3,
     gap: 4,
   },
   tab: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 6,
     alignItems: 'center',
-    borderRadius: 8,
+    borderRadius: 6,
   },
   tabActive: {
     backgroundColor: '#0284C7',
   },
   tabText: {
     color: '#94A3B8',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   tabTextActive: {
@@ -415,78 +419,78 @@ const styles = StyleSheet.create({
   gridContent: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    paddingBottom: 20,
+    gap: 8,
+    paddingBottom: 12,
   },
   tile: {
     width: '48%',
     backgroundColor: '#1E293B',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 10,
+    padding: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
     borderWidth: 2,
     borderColor: 'transparent',
   },
   tileFocused: {
     backgroundColor: '#0284C7',
     borderColor: '#38BDF8',
-    transform: [{ scale: 1.03 }],
+    transform: [{ scale: 1.02 }],
   },
   tileFlag: {
-    fontSize: 22,
+    fontSize: 18,
   },
   tileTitle: {
     color: '#F8FAFC',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
     flex: 1,
   },
   rightColumn: {
     flex: 0.9,
     backgroundColor: '#0F172A',
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 24,
+    padding: 16,
   },
   formGroup: {
-    marginBottom: 16,
+    marginBottom: 10,
   },
   inputLabel: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 8,
+    letterSpacing: 0.6,
+    marginBottom: 4,
   },
   input: {
     backgroundColor: '#1E293B',
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     color: '#F8FAFC',
-    fontSize: 14,
+    fontSize: 12,
     borderWidth: 1,
     borderColor: '#334155',
   },
   submitButton: {
     backgroundColor: '#0284C7',
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   submitButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '700',
   },
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 20,
+    marginVertical: 12,
   },
   dividerLine: {
     flex: 1,
@@ -495,21 +499,21 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   demoButton: {
     backgroundColor: 'rgba(56, 189, 248, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.4)',
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
     alignItems: 'center',
   },
   demoButtonText: {
     color: '#38BDF8',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '700',
   },
   btnFocused: {

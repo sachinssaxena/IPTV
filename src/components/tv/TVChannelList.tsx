@@ -1,9 +1,23 @@
-import React, { useMemo } from 'react';
-import { StyleSheet, View, Text, FlatList, TextInput, Pressable } from 'react-native';
+import React, { useCallback, useMemo, useRef, useEffect } from 'react';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform } from 'react-native';
 import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
-import { TVChannelCard } from '@/components/tv/TVChannelCard';
+import { TVChannelCard, CHANNEL_ITEM_STRIDE } from '@/components/tv/TVChannelCard';
+import { Channel } from '@/types/iptv';
+import { TVFocusGuideView } from '@/utils/tv';
 
-export function TVChannelList() {
+interface TVChannelListProps {
+  onEnterFullscreen?: () => void;
+  onOpenSearch?: () => void;
+  onFocusPanel?: () => void;
+  preferInitialFocus?: boolean;
+}
+
+export function TVChannelList({
+  onEnterFullscreen,
+  onOpenSearch,
+  onFocusPanel,
+  preferInitialFocus = true,
+}: TVChannelListProps) {
   const channels = usePlaylistStore((state) => state.channels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
@@ -13,14 +27,16 @@ export function TVChannelList() {
   const searchQuery = usePlaylistStore((state) => state.searchQuery);
   const setSearchQuery = usePlaylistStore((state) => state.setSearchQuery);
 
+  const flatListRef = useRef<FlatList<Channel> | null>(null);
+
+  const favoriteSet = useMemo(() => new Set(favorites || []), [favorites]);
+
   // Compute filtered channels safely with useMemo
   const filteredChannels = useMemo(() => {
     let result = channels || [];
 
-    // Filter by category
     if (selectedCategory === FAVORITES_CATEGORY) {
-      const favSet = new Set(favorites || []);
-      result = result.filter((c) => c && favSet.has(c.id));
+      result = result.filter((c) => c && favoriteSet.has(c.id));
     } else if (selectedCategory && selectedCategory !== ALL_CHANNELS_CATEGORY) {
       const targetCategory = (selectedCategory || '').toLowerCase();
       result = result.filter(
@@ -28,7 +44,6 @@ export function TVChannelList() {
       );
     }
 
-    // Filter by search query
     const cleanQuery = (searchQuery || '').toLowerCase().trim();
     if (cleanQuery) {
       result = result.filter((c) => {
@@ -41,41 +56,132 @@ export function TVChannelList() {
     }
 
     return result;
-  }, [channels, selectedCategory, favorites, searchQuery]);
+  }, [channels, selectedCategory, favoriteSet, searchQuery]);
+
+  const activeIndex = useMemo(() => {
+    if (!activeChannel) return -1;
+    return filteredChannels.findIndex((c) => c.id === activeChannel.id);
+  }, [filteredChannels, activeChannel]);
+
+  const activeIndexRef = useRef(activeIndex);
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  // Scroll to active channel when list mounts / category or search changes
+  useEffect(() => {
+    const idx = activeIndexRef.current;
+    if (idx > 0 && flatListRef.current) {
+      const timer = setTimeout(() => {
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: idx,
+            animated: false,
+            viewPosition: 0.4,
+          });
+        } catch {
+          // ignore out-of-range during rapid switching
+        }
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedCategory, searchQuery]);
+
+  const handleSelectChannel = useCallback(
+    (channel: Channel) => {
+      if (activeChannel?.id === channel.id) {
+        // Pressing Center/OK again on the already-playing channel enters Fullscreen
+        onEnterFullscreen?.();
+      } else {
+        selectChannel(channel);
+      }
+    },
+    [activeChannel?.id, onEnterFullscreen, selectChannel]
+  );
+
+  const keyExtractor = useCallback((item: Channel, index: number) => `${item?.id || 'channel'}-${index}`, []);
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<Channel> | null | undefined, index: number) => ({
+      length: CHANNEL_ITEM_STRIDE,
+      offset: CHANNEL_ITEM_STRIDE * index,
+      index,
+    }),
+    []
+  );
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: Channel; index: number }) => {
+      const isActive = activeChannel?.id === item.id;
+      const shouldPreferFocus =
+        preferInitialFocus && (activeIndex >= 0 ? isActive : index === 0);
+
+      return (
+        <TVChannelCard
+          channel={item}
+          index={index}
+          isActive={isActive}
+          isFavorite={favoriteSet.has(item.id)}
+          hasTVPreferredFocus={shouldPreferFocus}
+          onSelect={handleSelectChannel}
+          onToggleFavorite={toggleFavorite}
+        />
+      );
+    },
+    [activeChannel?.id, activeIndex, favoriteSet, handleSelectChannel, preferInitialFocus, toggleFavorite]
+  );
+
+  const tvScrollProps = Platform.isTV
+    ? {
+        snapToAlignment: 'item' as const,
+        scrollAnimationDuration: 150,
+        scrollAnimationEasing: 'ease-out' as const,
+        snapToItemPadding: 8,
+      }
+    : undefined;
 
   return (
-    <View style={styles.container}>
-      {/* Category Title & Channel Count */}
+    <TVFocusGuideView
+      autoFocus
+      trapFocusUp
+      trapFocusDown
+      trapFocusRight
+      onFocusEnter={onFocusPanel}
+      style={styles.container}
+    >
+      {/* Compact Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.categoryTitle} numberOfLines={1}>
-            {selectedCategory}
-          </Text>
-          <Text style={styles.channelCount}>
-            {filteredChannels.length} {filteredChannels.length === 1 ? 'channel' : 'channels'}
-          </Text>
-        </View>
-
-        {/* Search input filter with clear button */}
-        <View style={styles.searchContainer}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Filter channels..."
-            placeholderTextColor="#64748B"
-            value={searchQuery || ''}
-            onChangeText={(text) => setSearchQuery(text || '')}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {Boolean(searchQuery) && (
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.categoryTitle} numberOfLines={1}>
+              {selectedCategory}
+            </Text>
+            <Text style={styles.channelCount}>
+              {filteredChannels.length} {filteredChannels.length === 1 ? 'ch' : 'chs'} • OK×2 Full
+            </Text>
+          </View>
+          {onOpenSearch && (
             <Pressable
-              style={styles.clearSearchBtn}
-              onPress={() => setSearchQuery('')}
+              style={({ focused }) => [styles.searchIconBtn, focused && styles.btnFocused]}
+              onPress={onOpenSearch}
             >
-              <Text style={styles.clearSearchText}>✕</Text>
+              <Text style={styles.searchIconText}>🔍</Text>
             </Pressable>
           )}
         </View>
+
+        {/* Active Search Filter Pill (only visible when filtering) */}
+        {Boolean(searchQuery) && (
+          <Pressable
+            style={({ focused }) => [styles.activeFilterPill, focused && styles.btnFocused]}
+            onPress={() => setSearchQuery('')}
+          >
+            <Text style={styles.activeFilterText} numberOfLines={1}>
+              Filter: &quot;{searchQuery}&quot;
+            </Text>
+            <Text style={styles.clearFilterIcon}>✕</Text>
+          </Pressable>
+        )}
       </View>
 
       {/* Channel List */}
@@ -90,96 +196,117 @@ export function TVChannelList() {
         </View>
       ) : (
         <FlatList
+          ref={flatListRef}
           data={filteredChannels}
-          keyExtractor={(item, index) => `${item?.id || 'channel'}-${index}`}
+          keyExtractor={keyExtractor}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          initialNumToRender={12}
-          maxToRenderPerBatch={10}
-          windowSize={5}
-          renderItem={({ item, index }) => (
-            <TVChannelCard
-              channel={item}
-              index={index}
-              isActive={activeChannel?.id === item.id}
-              isFavorite={(favorites || []).includes(item.id)}
-              onSelect={selectChannel}
-              onToggleFavorite={toggleFavorite}
-            />
-          )}
+          removeClippedSubviews={false}
+          initialNumToRender={20}
+          maxToRenderPerBatch={15}
+          updateCellsBatchingPeriod={25}
+          windowSize={9}
+          getItemLayout={getItemLayout}
+          onScrollToIndexFailed={() => {}}
+          renderItem={renderItem}
+          {...tvScrollProps}
         />
       )}
-    </View>
+    </TVFocusGuideView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    width: 380,
+    width: 260,
     height: '100%',
     backgroundColor: '#0F172A',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingTop: 24,
-    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingHorizontal: 10,
   },
   header: {
-    marginBottom: 16,
-    gap: 12,
+    marginBottom: 8,
+    gap: 6,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  headerTitleCol: {
+    flex: 1,
   },
   categoryTitle: {
     color: '#F8FAFC',
-    fontSize: 22,
+    fontSize: 15,
     fontWeight: '700',
   },
   channelCount: {
     color: '#94A3B8',
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: 11,
+    marginTop: 1,
   },
-  searchContainer: {
-    position: 'relative',
-    justifyContent: 'center',
-  },
-  searchInput: {
+  searchIconBtn: {
     backgroundColor: '#1E293B',
+    width: 30,
+    height: 30,
     borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingRight: 36,
-    paddingVertical: 10,
-    color: '#F8FAFC',
-    fontSize: 14,
-    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
     borderColor: '#334155',
   },
-  clearSearchBtn: {
-    position: 'absolute',
-    right: 10,
-    padding: 6,
+  searchIconText: {
+    fontSize: 13,
   },
-  clearSearchText: {
-    color: '#94A3B8',
-    fontSize: 14,
+  activeFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(2, 132, 199, 0.2)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.45)',
+    gap: 6,
+  },
+  activeFilterText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '600',
+    flex: 1,
+  },
+  clearFilterIcon: {
+    color: '#F8FAFC',
+    fontSize: 11,
     fontWeight: '700',
   },
+  btnFocused: {
+    backgroundColor: '#0284C7',
+    borderColor: '#38BDF8',
+  },
   listContent: {
-    paddingBottom: 40,
+    paddingBottom: 20,
   },
   emptyState: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
   },
   emptyTitle: {
     color: '#94A3B8',
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '600',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   emptySubtitle: {
     color: '#64748B',
-    fontSize: 14,
+    fontSize: 12,
     textAlign: 'center',
   },
 });

@@ -1,27 +1,37 @@
 import React from 'react';
-import { StyleSheet, Text, View, Pressable } from 'react-native';
+import { StyleSheet, Text, View, Pressable, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { Channel } from '@/types/iptv';
+
+export const CHANNEL_CARD_HEIGHT = 44;
+export const CHANNEL_CARD_MARGIN = 4;
+export const CHANNEL_ITEM_STRIDE = CHANNEL_CARD_HEIGHT + CHANNEL_CARD_MARGIN;
 
 interface TVChannelCardProps {
   channel: Channel;
   index: number;
   isActive: boolean;
   isFavorite: boolean;
+  hasTVPreferredFocus?: boolean;
   onSelect: (channel: Channel) => void;
   onToggleFavorite: (channelId: string) => void;
 }
 
-export function TVChannelCard({
+export const TVChannelCard = React.memo(function TVChannelCard({
   channel,
   index,
   isActive,
   isFavorite,
+  hasTVPreferredFocus,
   onSelect,
   onToggleFavorite,
 }: TVChannelCardProps) {
+  const tvItemProps = Platform.isTV ? { scrollSnapAlign: 'center' as const } : undefined;
+
   return (
     <Pressable
+      {...tvItemProps}
+      hasTVPreferredFocus={hasTVPreferredFocus}
       style={({ focused }) => [
         styles.card,
         isActive && styles.cardActive,
@@ -40,9 +50,11 @@ export function TVChannelCard({
         {channel.logo ? (
           <Image
             source={{ uri: channel.logo }}
+            recyclingKey={channel.id}
+            cachePolicy="memory-disk"
             style={styles.logo}
             contentFit="contain"
-            transition={200}
+            transition={0}
           />
         ) : (
           <View style={styles.fallbackLogo}>
@@ -74,99 +86,100 @@ export function TVChannelCard({
       </View>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
+    height: CHANNEL_CARD_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginBottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginBottom: CHANNEL_CARD_MARGIN,
     borderWidth: 2,
     borderColor: 'transparent',
   },
   cardActive: {
     backgroundColor: 'rgba(30, 41, 59, 0.95)',
-    borderColor: 'rgba(56, 189, 248, 0.6)',
+    borderColor: 'rgba(56, 189, 248, 0.55)',
   },
   cardFocused: {
     backgroundColor: '#0284C7',
     borderColor: '#38BDF8',
-    transform: [{ scale: 1.02 }],
   },
   numberContainer: {
-    width: 36,
+    width: 24,
     alignItems: 'center',
-    marginRight: 10,
+    marginRight: 6,
   },
   numberText: {
     color: '#64748B',
-    fontSize: 14,
+    fontSize: 11,
     fontWeight: '700',
   },
   logoContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 6,
     backgroundColor: '#0F172A',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
-    marginRight: 14,
+    marginRight: 8,
   },
   logo: {
-    width: 40,
-    height: 40,
+    width: 24,
+    height: 24,
   },
   fallbackLogo: {
-    width: 44,
-    height: 44,
+    width: 28,
+    height: 28,
     backgroundColor: '#1E293B',
     justifyContent: 'center',
     alignItems: 'center',
   },
   fallbackText: {
     color: '#94A3B8',
-    fontSize: 14,
+    fontSize: 10,
     fontWeight: '700',
   },
   infoContainer: {
     flex: 1,
-    marginRight: 8,
+    marginRight: 6,
   },
   name: {
     color: '#F8FAFC',
-    fontSize: 16,
+    fontSize: 13,
     fontWeight: '600',
-    marginBottom: 2,
+    lineHeight: 16,
   },
   group: {
     color: '#94A3B8',
-    fontSize: 12,
+    fontSize: 10,
+    lineHeight: 13,
   },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
   favBadge: {
     color: '#FBBF24',
-    fontSize: 16,
+    fontSize: 12,
     fontWeight: '700',
   },
   playingIndicator: {
     backgroundColor: '#0284C7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   playingText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
 });

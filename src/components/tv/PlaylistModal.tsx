@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, Modal, Pressable, FlatList, TextInput } from 'react-native';
+import { StyleSheet, View, Text, Modal, Pressable, FlatList } from 'react-native';
 import { usePlaylistStore } from '@/stores/playlistStore';
 import { Playlist } from '@/types/iptv';
+import { TVFocusGuideView } from '@/utils/tv';
 
 interface PlaylistModalProps {
   visible: boolean;
@@ -29,13 +30,14 @@ export function PlaylistModal({ visible, onClose, onOpenOnboarding }: PlaylistMo
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.modalCard}>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <View>
               <Text style={styles.modalTitle}>Your Playlists</Text>
               <Text style={styles.modalSubtitle}>Switch or manage your configured IPTV sources</Text>
             </View>
             <Pressable
+              hasTVPreferredFocus
               style={({ focused }) => [styles.closeButton, focused && styles.buttonFocused]}
               onPress={onClose}
             >
@@ -107,7 +109,7 @@ export function PlaylistModal({ visible, onClose, onOpenOnboarding }: PlaylistMo
               <Text style={styles.addNewText}>+ Add Another Playlist (iptv-org or Custom M3U)</Text>
             </Pressable>
           </View>
-        </View>
+        </TVFocusGuideView>
       </View>
     </Modal>
   );

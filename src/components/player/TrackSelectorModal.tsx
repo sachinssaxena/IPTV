@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, Modal, Pressable, FlatList } from 'react-native';
 import { AudioTrack, SubtitleTrack } from 'expo-video';
+import { TVFocusGuideView } from '@/utils/tv';
 
 interface TrackSelectorModalProps {
   visible: boolean;
@@ -30,7 +31,7 @@ export function TrackSelectorModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.modalCard}>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.modalCard}>
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -44,6 +45,7 @@ export function TrackSelectorModal({
               </Text>
             </View>
             <Pressable
+              hasTVPreferredFocus
               style={({ focused }) => [styles.closeBtn, focused && styles.btnFocused]}
               onPress={onClose}
             >
@@ -154,7 +156,7 @@ export function TrackSelectorModal({
               }}
             />
           )}
-        </View>
+        </TVFocusGuideView>
       </View>
     </Modal>
   );

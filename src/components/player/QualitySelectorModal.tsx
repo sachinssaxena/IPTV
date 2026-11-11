@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, Modal, Pressable, FlatList } from 'react-native';
 import { VideoTrack, VideoSize } from 'expo-video';
+import { TVFocusGuideView } from '@/utils/tv';
 
 export interface QualityOption {
   id: string;
@@ -109,7 +110,7 @@ export function QualitySelectorModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.modalCard}>
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.modalCard}>
           {/* Header */}
           <View style={styles.header}>
             <View>
@@ -121,6 +122,7 @@ export function QualitySelectorModal({
               </Text>
             </View>
             <Pressable
+              hasTVPreferredFocus
               style={({ focused }) => [styles.closeBtn, focused && styles.btnFocused]}
               onPress={onClose}
             >
@@ -174,7 +176,7 @@ export function QualitySelectorModal({
               );
             }}
           />
-        </View>
+        </TVFocusGuideView>
       </View>
     </Modal>
   );

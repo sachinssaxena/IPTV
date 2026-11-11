@@ -158,10 +158,15 @@ Key web playback details:
 
 ## 7. 10-Foot TV UI & Focus Architecture
 
-- **Three-Pane Layout (`TVLayout`):** Horizontal flexbox (`TVDrawer` 280px | `TVChannelList` 380px | `playerContainer` `flex: 1`) with collapsible drawer and channel list for fullscreen viewing.
-- **D-Pad Focus Styling:** Interactive `Pressable` components use `({ focused }) => [...]` style callbacks with high-contrast sky-blue borders/fills (`#0284C7` / `#38BDF8`) and subtle scale transforms (`1.02`–`1.03`) for 10-foot visibility.
-- **OSD Auto-Hide (`triggerOSD`):** Displays channel metadata, `LIVE` badge, category badge, track/quality pills, and remote control hints for 5 seconds (`5000ms`), suppressing auto-hide while a track or quality modal is open.
-- **Filtered Channel Memoization (`TVChannelList`):** Uses `useMemo` over `[channels, selectedCategory, favorites, searchQuery]` with safe null/string guards to prevent crashes on malformed M3U metadata.
+- **Compact Three-Pane Layout (`TVLayout`):** Horizontal flexbox (`TVDrawer` 150px | `TVChannelList` 260px | `playerContainer` `flex: 1`) sized for `960×540dp` TV screens so the preview video receives ~57% of screen width in browse mode and 100% in fullscreen.
+- **D-Pad Focus & Navigation (`src/utils/tv.ts` & `TVFocusGuideView`):**
+  - `TVDrawer`, `TVChannelList`, `OnboardingScreen` columns, fullscreen OSD pill rows, and all modals (`SearchModal`, `PlaylistModal`, `QualitySelectorModal`, `TrackSelectorModal`) are wrapped in `TVFocusGuideView autoFocus` with `hasTVPreferredFocus` targets.
+  - `TVLayout` uses `useTVEventHandler` (`onHWKeyEvent`) and `onFocusEnter` panel tracking:
+    - **Browse Mode:** **D-pad Left/Right** moves between `TVDrawer` and `TVChannelList`; pressing **D-pad Right** from `TVChannelList` enters fullscreen; pressing **OK/Center twice** (either on the already-active channel or within 450ms) enters fullscreen.
+    - **Fullscreen Mode:** **D-pad Left** (when OSD hidden) or **Back** exits fullscreen back to `TVChannelList`; **D-pad Right** or **OK/Center** shows OSD; **OK/Center ×2** toggles back to browse mode; **D-pad Up/Down** (when OSD hidden) or `channelUp`/`channelDown` switches channels.
+  - **Keyboard-Safe Channel Search:** `TVChannelList` avoids embedding an always-focusable `TextInput` above the list; search is launched intentionally via `SearchModal` from `TVDrawer` or the header `🔍` button.
+- **OSD Auto-Hide (`triggerOSD`):** Displays channel metadata, `LIVE` badge, category badge, and (in fullscreen) focusable `Channels | Quality | Audio | Subs` pills for 5 seconds (`5000ms`), suppressing auto-hide via `isModalOpenRef` while a modal is open.
+- **Filtered Channel Memoization (`TVChannelList`):** Uses `useMemo` over `[channels, selectedCategory, favorites, searchQuery]` with safe null/string guards and fixed-stride `getItemLayout` (`48px`) for instant scroll restoration to the active channel.
 
 ---
 

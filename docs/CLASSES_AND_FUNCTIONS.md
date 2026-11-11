@@ -111,27 +111,32 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
     - `handleLoadDemo()` — Calls `handleSelectCategory('news', 'Global News')`.
   - Supports `'countries' | 'categories' | 'languages'` tabs and a custom M3U form.
 
-### 5.2 TV Chrome & Navigation (`src/components/tv/`)
+### 5.2 TV Chrome & Navigation (`src/components/tv/` & `src/utils/`)
+- **`src/utils/tv.ts` / `src/utils/tv.web.ts`**:
+  - Platform-split TV utilities exporting `TVFocusGuideView` and `useTVEventHandler` (`react-native` native TV primitives on Android/iOS; `View` pass-through + `window` `keydown`/`keyup` mapping on Web).
 - **`TVLayout({ onOpenOnboarding }: TVLayoutProps)`** (`TVLayout.tsx`):
-  - Coordinates `showDrawer`, `showChannelList`, and `showPlaylistModal` states; renders `TVDrawer`, `TVChannelList`, fullscreen toggle pill, `TVPlayer`, and `PlaylistModal`.
-- **`TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps)`** (`TVDrawer.tsx`):
-  - Renders branding, active playlist name, Search / Playlists action buttons, and a `FlatList` of `categories` bound to `selectCategory`.
-- **`TVChannelList()`** (`TVChannelList.tsx`):
-  - Uses `useMemo` to filter `channels` by `selectedCategory` and `searchQuery`, renders a search `TextInput` with clear button, empty state, and virtualized `FlatList` (`initialNumToRender={12}`, `maxToRenderPerBatch={10}`, `windowSize={5}`) of `TVChannelCard` items.
-- **`TVChannelCard({ channel, index, isActive, isFavorite, onSelect, onToggleFavorite }: TVChannelCardProps)`** (`TVChannelCard.tsx`):
-  - Focusable channel row displaying 1-based index, `expo-image` logo (or 2-letter uppercase fallback), channel name/group, favorite star (`★`), and `NOW` badge. Triggers `onSelect` on press and `onToggleFavorite` on long press.
+  - Coordinates `isFullscreen`, `showPlaylistModal`, `showSearchModal`, `isPlayerModalOpen`, and `isOSDVisible` states; handles Android `BackHandler` and `useTVEventHandler` (`left`, `right`, `up`, `down`, `select` double-press, `menu`, `info`, `channelUp`, `channelDown`); renders `TVDrawer`, `TVChannelList`, `TVPlayer`, `PlaylistModal`, and `SearchModal`.
+- **`TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps)`** (`TVDrawer.tsx`):
+  - Compact `150px` panel wrapped in `TVFocusGuideView autoFocus`; renders branding, active playlist name, Search / Lists action buttons, and a `FlatList` of `categories` bound to `selectCategory`.
+- **`TVChannelList({ onEnterFullscreen, onOpenSearch, onFocusPanel, preferInitialFocus }: TVChannelListProps)`** (`TVChannelList.tsx`):
+  - Compact `260px` panel wrapped in `TVFocusGuideView autoFocus`; uses `useMemo` to filter `channels` by `selectedCategory` and `searchQuery`, fixed-stride `getItemLayout` (`48px`), auto-scroll to `activeChannel`, active search filter pill, and `handleSelectChannel` (switches channel on first press, calls `onEnterFullscreen` on second press of the active channel).
+- **`TVChannelCard({ channel, index, isActive, isFavorite, hasTVPreferredFocus, onSelect, onToggleFavorite }: TVChannelCardProps)`** (`TVChannelCard.tsx`):
+  - Fixed-height (`44px`) focusable channel row displaying 1-based index, `expo-image` logo (or 2-letter uppercase fallback), channel name/group, favorite star (`★`), and `NOW` badge. Triggers `onSelect` on press and `onToggleFavorite` on long press.
+- **`SearchModal({ visible, initialQuery, onApply, onClose }: SearchModalProps)`** (`SearchModal.tsx`):
+  - TV-focusable search modal with `TextInput`, `Clear Filter`, and `Apply Search` actions.
 - **`PlaylistModal({ visible, onClose, onOpenOnboarding }: PlaylistModalProps)`** (`PlaylistModal.tsx`):
-  - Modal listing saved playlists with `iptv-org` / `M3U` badge, active indicator (`✓ ACTIVE`), two-step delete confirmation (`confirmDeleteId` state via `handleDelete`), and "+ Add Another Playlist" trigger.
+  - Modal wrapped in `TVFocusGuideView autoFocus` listing saved playlists with `iptv-org` / `M3U` badge, active indicator (`✓ ACTIVE`), two-step delete confirmation (`confirmDeleteId` state via `handleDelete`), and "+ Add Another Playlist" trigger.
   - Internal handlers: `handleSelectPlaylist(playlist)`, `handleDelete(id)`.
 
 ### 5.3 Video Player & Modals (`src/components/player/`)
 
 #### `TVPlayer` — Native (`src/components/player/TVPlayer.tsx`)
-- **`TVPlayer({ onToggleSidebar }: TVPlayerProps)`**:
+- **`TVPlayer({ isFullscreen, onEnterFullscreen, onExitFullscreen, onModalVisibilityChange, onOSDVisibilityChange, onOSDPillFocus, osdTriggerRef }: TVPlayerProps)`**:
   - Creates Media3/ExoPlayer instance via `useVideoPlayer` with `loop = true` and listeners for `statusChange`, `availableAudioTracksChange`, `audioTrackChange`, `availableSubtitleTracksChange`, `subtitleTrackChange`, `sourceLoad`, and `videoTrackChange`.
+  - On TV (`Platform.isTV`), wraps the player in a non-focusable `View` (preventing browse-mode focus theft) and renders a focus-capturing `Pressable` (`fullscreenCaptureLayer`) when `isFullscreen && !showOSD && !isModalOpen` so Center/OK reliably opens the OSD (`☰ Channels`, `⚙️ Quality`, `🔊 Audio`, `💬 Subs`).
   - Internal helpers:
-    - `triggerOSD()`: Shows OSD and resets a 5000ms auto-hide timer (held open if a modal is visible).
-    - `handlePressPlayer()`: Toggles `showOSD` unless a modal is open.
+    - `triggerOSD()`: Shows OSD and resets a 5000ms auto-hide timer (held open via `isModalOpenRef` if a modal is visible).
+    - `handlePressPlayer()`: Toggles `showOSD` on touch/non-TV unless a modal is open.
     - `handleSelectQuality(option: QualityOption)`: Updates `selectedQualityId` / label and assigns `player.maxResolution`.
     - `formatResolutionBadge()`: Returns `${currentVideo.size.height}p` when known, otherwise `selectedQualityLabel`.
 

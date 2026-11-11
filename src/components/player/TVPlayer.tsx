@@ -1,15 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, Pressable } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, Text, ActivityIndicator, Pressable, Platform } from 'react-native';
 import { useVideoPlayer, VideoView, AudioTrack, SubtitleTrack, VideoTrack } from 'expo-video';
 import { usePlaylistStore } from '@/stores/playlistStore';
 import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
 import { QualitySelectorModal, QualityOption } from '@/components/player/QualitySelectorModal';
+import { TVFocusGuideView } from '@/utils/tv';
 
 interface TVPlayerProps {
-  onToggleSidebar?: () => void;
+  isFullscreen?: boolean;
+  onEnterFullscreen?: () => void;
+  onExitFullscreen?: () => void;
+  onModalVisibilityChange?: (visible: boolean) => void;
+  onOSDVisibilityChange?: (visible: boolean) => void;
+  onOSDPillFocus?: (pill: 'channels' | 'quality' | 'audio' | 'subs') => void;
+  osdTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
-export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
+export function TVPlayer({
+  isFullscreen = false,
+  onEnterFullscreen,
+  onExitFullscreen,
+  onModalVisibilityChange,
+  onOSDVisibilityChange,
+  onOSDPillFocus,
+  osdTriggerRef,
+}: TVPlayerProps) {
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -30,6 +45,39 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
   const [selectedQualityId, setSelectedQualityId] = useState<string>('auto');
   const [selectedQualityLabel, setSelectedQualityLabel] = useState<string>('Auto');
   const [showQualityModal, setShowQualityModal] = useState<boolean>(false);
+
+  const isModalOpen = trackModalType !== null || showQualityModal;
+  const isModalOpenRef = useRef(isModalOpen);
+
+  useEffect(() => {
+    isModalOpenRef.current = isModalOpen;
+    onModalVisibilityChange?.(isModalOpen);
+  }, [isModalOpen, onModalVisibilityChange]);
+
+  useEffect(() => {
+    onOSDVisibilityChange?.(showOSD);
+  }, [showOSD, onOSDVisibilityChange]);
+
+  const triggerOSD = useCallback(() => {
+    setShowOSD(true);
+    if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
+    osdTimerRef.current = setTimeout(() => {
+      if (!isModalOpenRef.current) {
+        setShowOSD(false);
+      }
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    if (osdTriggerRef) {
+      osdTriggerRef.current = triggerOSD;
+    }
+    return () => {
+      if (osdTriggerRef) {
+        osdTriggerRef.current = null;
+      }
+    };
+  }, [osdTriggerRef, triggerOSD]);
 
   const player = useVideoPlayer(activeChannel?.url || '', (p) => {
     p.loop = true;
@@ -53,7 +101,6 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
       }
     });
 
-    // Track listeners
     p.addListener('availableAudioTracksChange', (payload) => {
       setAudioTracks(payload.availableAudioTracks || []);
     });
@@ -93,18 +140,16 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     }
   }, [activeChannel?.id]);
 
-  const triggerOSD = () => {
-    setShowOSD(true);
-    if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
-    osdTimerRef.current = setTimeout(() => {
-      if (trackModalType === null && !showQualityModal) {
-        setShowOSD(false);
-      }
-    }, 5000);
-  };
+  // Show OSD briefly when toggling fullscreen
+  useEffect(() => {
+    const t = setTimeout(() => {
+      triggerOSD();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [isFullscreen, triggerOSD]);
 
   const handlePressPlayer = () => {
-    if (trackModalType !== null || showQualityModal) return;
+    if (isModalOpen) return;
     if (showOSD) {
       setShowOSD(false);
     } else {
@@ -129,8 +174,8 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     return selectedQualityLabel;
   };
 
-  return (
-    <Pressable style={styles.container} onPress={handlePressPlayer}>
+  const content = (
+    <>
       {activeChannel?.url ? (
         <View style={styles.videoWrapper}>
           <VideoView
@@ -148,10 +193,10 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
 
       {/* Buffering Indicator */}
       {isBuffering && (
-        <View style={styles.centerOverlay}>
+        <View style={styles.centerOverlay} pointerEvents="none">
           <View style={styles.spinnerCard}>
-            <ActivityIndicator size="large" color="#38BDF8" />
-            <Text style={styles.spinnerText}>Buffering stream...</Text>
+            <ActivityIndicator size="small" color="#38BDF8" />
+            <Text style={styles.spinnerText}>Buffering...</Text>
           </View>
         </View>
       )}
@@ -159,7 +204,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
       {/* Error State */}
       {hasError && (
         <View style={styles.centerOverlay}>
-          <View style={styles.errorCard}>
+          <TVFocusGuideView autoFocus style={styles.errorCard}>
             <Text style={styles.errorTitle}>Stream Unavailable</Text>
             <Text style={styles.errorSubtitle}>
               Unable to play "{activeChannel?.name}". Stream may be offline or geoblocked.
@@ -169,7 +214,7 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                 style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
                 onPress={() => switchChannel('next')}
               >
-                <Text style={styles.actionButtonText}>Next Channel (Down)</Text>
+                <Text style={styles.actionButtonText}>Next Channel</Text>
               </Pressable>
               <Pressable
                 style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
@@ -182,68 +227,102 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
                 <Text style={styles.actionButtonText}>Retry</Text>
               </Pressable>
             </View>
-          </View>
+          </TVFocusGuideView>
         </View>
       )}
 
-      {/* TiVimate-Style On-Screen Display (OSD) Overlay */}
+      {/* Focus anchor in Fullscreen when OSD is hidden so Center/OK always brings OSD up */}
+      {isFullscreen && !showOSD && !isModalOpen && (
+        <Pressable
+          hasTVPreferredFocus
+          style={styles.fullscreenCaptureLayer}
+          onPress={triggerOSD}
+        />
+      )}
+
+      {/* Compact On-Screen Display (OSD) Overlay */}
       {showOSD && activeChannel && (
-        <View style={styles.osdContainer}>
+        <View
+          style={[styles.osdContainer, !isFullscreen && styles.osdContainerPreview]}
+          pointerEvents={isFullscreen ? 'box-none' : 'none'}
+        >
           <View style={styles.osdTopBar}>
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
               <Text style={styles.liveText}>LIVE</Text>
             </View>
             <Text style={styles.groupBadge}>{activeChannel.group}</Text>
+            {!isFullscreen && (
+              <Text style={styles.previewHintBadge}>▶ or OK×2 Fullscreen</Text>
+            )}
           </View>
 
-          <View style={styles.osdBottomBar}>
-            <View style={styles.channelMeta}>
-              <Text style={styles.channelName} numberOfLines={1}>
+          {isFullscreen ? (
+            <View style={styles.osdBottomBar}>
+              <View style={styles.channelMeta}>
+                <Text style={styles.channelName} numberOfLines={1}>
+                  {activeChannel.name}
+                </Text>
+                <Text style={styles.channelInfo} numberOfLines={1}>
+                  {activeChannel.tvgName || activeChannel.group} • ◀ Channels • ▲▼ Switch • OK×2 Exit
+                </Text>
+              </View>
+
+              {/* Fullscreen OSD Focusable Controls */}
+              <TVFocusGuideView autoFocus trapFocusUp trapFocusDown style={styles.trackButtonsRow}>
+                {onExitFullscreen && (
+                  <Pressable
+                    hasTVPreferredFocus
+                    style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                    onFocus={() => onOSDPillFocus?.('channels')}
+                    onPress={onExitFullscreen}
+                  >
+                    <Text style={styles.trackPillText}>☰ Channels</Text>
+                  </Pressable>
+                )}
+
+                <Pressable
+                  style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                  onFocus={() => onOSDPillFocus?.('quality')}
+                  onPress={() => setShowQualityModal(true)}
+                >
+                  <Text style={styles.trackPillText}>⚙️ {formatResolutionBadge()}</Text>
+                </Pressable>
+
+                <Pressable
+                  style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                  onFocus={() => onOSDPillFocus?.('audio')}
+                  onPress={() => setTrackModalType('audio')}
+                >
+                  <Text style={styles.trackPillText}>
+                    🔊 Audio {audioTracks.length > 1 ? `(${audioTracks.length})` : ''}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
+                  onFocus={() => onOSDPillFocus?.('subs')}
+                  onPress={() => setTrackModalType('subtitle')}
+                >
+                  <Text style={styles.trackPillText}>
+                    💬 Subs{' '}
+                    {currentSubtitle
+                      ? `[${currentSubtitle.language.toUpperCase()}]`
+                      : subtitleTracks.length > 0
+                        ? `(${subtitleTracks.length})`
+                        : ''}
+                  </Text>
+                </Pressable>
+              </TVFocusGuideView>
+            </View>
+          ) : (
+            <View style={styles.previewBottomBar}>
+              <Text style={styles.previewChannelName} numberOfLines={1}>
                 {activeChannel.name}
               </Text>
-              <Text style={styles.channelInfo} numberOfLines={1}>
-                {activeChannel.tvgName || activeChannel.group} • Live Stream
-              </Text>
+              <Text style={styles.previewResolution}>{formatResolutionBadge()}</Text>
             </View>
-
-            {/* Quality, Audio & Subtitle Selector Buttons */}
-            <View style={styles.trackButtonsRow}>
-              {/* Quality Button */}
-              <Pressable
-                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
-                onPress={() => setShowQualityModal(true)}
-              >
-                <Text style={styles.trackPillText}>
-                  ⚙️ {formatResolutionBadge()}
-                </Text>
-              </Pressable>
-
-              {/* Audio Track Button */}
-              <Pressable
-                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
-                onPress={() => setTrackModalType('audio')}
-              >
-                <Text style={styles.trackPillText}>
-                  🔊 Audio {audioTracks.length > 1 ? `(${audioTracks.length})` : ''}
-                </Text>
-              </Pressable>
-
-              {/* Subtitle Button */}
-              <Pressable
-                style={({ focused }) => [styles.trackPill, focused && styles.trackPillFocused]}
-                onPress={() => setTrackModalType('subtitle')}
-              >
-                <Text style={styles.trackPillText}>
-                  💬 Subs {currentSubtitle ? `[${currentSubtitle.language.toUpperCase()}]` : subtitleTracks.length > 0 ? `(${subtitleTracks.length})` : ''}
-                </Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.hintContainer}>
-              <Text style={styles.hintText}>◀ Menu   ▲ Next   ▼ Prev   OK OSD</Text>
-            </View>
-          </View>
+          )}
         </View>
       )}
 
@@ -275,6 +354,21 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
         selectedQualityId={selectedQualityId}
         onSelectQuality={handleSelectQuality}
       />
+    </>
+  );
+
+  // On TV, keep outer container non-focusable so it never traps D-pad focus away from channel list
+  if (Platform.isTV) {
+    return <View style={styles.container}>{content}</View>;
+  }
+
+  return (
+    <Pressable
+      style={styles.container}
+      onPress={handlePressPlayer}
+      onLongPress={isFullscreen ? onExitFullscreen : onEnterFullscreen}
+    >
+      {content}
     </Pressable>
   );
 }
@@ -289,6 +383,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     overflow: 'hidden',
     position: 'relative',
+  },
+  fullscreenCaptureLayer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    zIndex: 1,
   },
   videoWrapper: {
     width: '100%',
@@ -312,7 +414,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: '#64748B',
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '500',
   },
   centerOverlay: {
@@ -327,61 +429,61 @@ const styles = StyleSheet.create({
   },
   spinnerCard: {
     backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    paddingHorizontal: 28,
-    paddingVertical: 20,
-    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.3)',
   },
   spinnerText: {
     color: '#F8FAFC',
-    marginTop: 12,
-    fontSize: 16,
+    marginTop: 8,
+    fontSize: 13,
     fontWeight: '600',
   },
   errorCard: {
     backgroundColor: 'rgba(15, 23, 42, 0.95)',
-    padding: 28,
-    borderRadius: 16,
+    padding: 20,
+    borderRadius: 14,
     alignItems: 'center',
-    maxWidth: 500,
+    maxWidth: 420,
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.4)',
   },
   errorTitle: {
     color: '#EF4444',
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   errorSubtitle: {
     color: '#94A3B8',
-    fontSize: 15,
+    fontSize: 13,
     textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 22,
+    marginBottom: 14,
+    lineHeight: 18,
   },
   actionRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   actionButton: {
     backgroundColor: '#1E293B',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 2,
     borderColor: '#334155',
   },
   actionButtonFocused: {
-    backgroundColor: '#38BDF8',
+    backgroundColor: '#0284C7',
     borderColor: '#38BDF8',
   },
   actionButtonText: {
     color: '#F8FAFC',
     fontWeight: '600',
-    fontSize: 14,
+    fontSize: 12,
   },
   osdContainer: {
     position: 'absolute',
@@ -390,99 +492,126 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     justifyContent: 'space-between',
-    padding: 32,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    padding: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+  },
+  osdContainerPreview: {
+    padding: 12,
+    backgroundColor: 'transparent',
   },
   osdTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
+    flexWrap: 'wrap',
   },
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(239, 68, 68, 0.85)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+    gap: 5,
   },
   liveDot: {
-    width: 6,
-    height: 6,
+    width: 5,
+    height: 5,
     borderRadius: 3,
     backgroundColor: '#FFFFFF',
   },
   liveText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
   groupBadge: {
     backgroundColor: 'rgba(30, 41, 59, 0.85)',
     color: '#38BDF8',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 6,
-    fontSize: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  previewHintBadge: {
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    color: '#CBD5E1',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 5,
+    fontSize: 10,
     fontWeight: '600',
   },
   osdBottomBar: {
     backgroundColor: 'rgba(15, 23, 42, 0.92)',
-    padding: 16,
-    borderRadius: 16,
+    padding: 12,
+    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    gap: 12,
+  },
+  previewBottomBar: {
+    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
-    gap: 16,
+    gap: 8,
+  },
+  previewChannelName: {
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '700',
+    flex: 1,
+  },
+  previewResolution: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '700',
   },
   channelMeta: {
     flex: 1,
   },
   channelName: {
     color: '#F8FAFC',
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   channelInfo: {
     color: '#94A3B8',
-    fontSize: 13,
+    fontSize: 11,
   },
   trackButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   trackPill: {
     backgroundColor: 'rgba(30, 41, 59, 0.95)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderWidth: 2,
+    borderColor: 'rgba(56, 189, 248, 0.35)',
   },
   trackPillFocused: {
     backgroundColor: '#0284C7',
     borderColor: '#38BDF8',
+    transform: [{ scale: 1.04 }],
   },
   trackPillText: {
     color: '#F8FAFC',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  hintContainer: {
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  hintText: {
-    color: '#CBD5E1',
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
   },
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Pressable } from 'react-native';
 import Hls from 'hls.js';
 import { AudioTrack, SubtitleTrack, VideoTrack } from 'expo-video';
@@ -7,7 +7,13 @@ import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
 import { QualitySelectorModal, QualityOption } from '@/components/player/QualitySelectorModal';
 
 interface TVPlayerProps {
-  onToggleSidebar?: () => void;
+  isFullscreen?: boolean;
+  onEnterFullscreen?: () => void;
+  onExitFullscreen?: () => void;
+  onModalVisibilityChange?: (visible: boolean) => void;
+  onOSDVisibilityChange?: (visible: boolean) => void;
+  onOSDPillFocus?: (pill: 'channels' | 'quality' | 'audio' | 'subs') => void;
+  osdTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 // Custom HLS loader that routes all segments, keys and playlists through the local CORS proxy
@@ -29,7 +35,14 @@ class ProxyLoader extends Hls.DefaultConfig.loader {
   }
 }
 
-export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
+export function TVPlayer({
+  isFullscreen = false,
+  onEnterFullscreen: _onEnterFullscreen,
+  onExitFullscreen: _onExitFullscreen,
+  onModalVisibilityChange,
+  onOSDVisibilityChange,
+  osdTriggerRef,
+}: TVPlayerProps) {
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
 
@@ -288,15 +301,45 @@ export function TVPlayer({ onToggleSidebar }: TVPlayerProps) {
     };
   }, [activeChannel?.id]);
 
-  const triggerOSD = () => {
+  const isModalOpen = trackModalType !== null || showQualityModal;
+  const isModalOpenRef = useRef(isModalOpen);
+
+  useEffect(() => {
+    isModalOpenRef.current = isModalOpen;
+    onModalVisibilityChange?.(isModalOpen);
+  }, [isModalOpen, onModalVisibilityChange]);
+
+  useEffect(() => {
+    onOSDVisibilityChange?.(showOSD);
+  }, [showOSD, onOSDVisibilityChange]);
+
+  const triggerOSD = useCallback(() => {
     setShowOSD(true);
     if (osdTimerRef.current) clearTimeout(osdTimerRef.current);
     osdTimerRef.current = setTimeout(() => {
-      if (trackModalType === null && !showQualityModal) {
+      if (!isModalOpenRef.current) {
         setShowOSD(false);
       }
     }, 5000);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (osdTriggerRef) {
+      osdTriggerRef.current = triggerOSD;
+    }
+    return () => {
+      if (osdTriggerRef) {
+        osdTriggerRef.current = null;
+      }
+    };
+  }, [osdTriggerRef, triggerOSD]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      triggerOSD();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [isFullscreen, triggerOSD]);
 
   const handlePressPlayer = () => {
     if (trackModalType !== null || showQualityModal) return;

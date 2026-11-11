@@ -1,24 +1,35 @@
 import React from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable } from 'react-native';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform } from 'react-native';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
+import { TVFocusGuideView } from '@/utils/tv';
 
 interface TVDrawerProps {
   onOpenPlaylistModal: () => void;
   onOpenSearch: () => void;
+  onFocusPanel?: () => void;
 }
 
-export function TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps) {
+export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   return (
-    <View style={styles.container}>
-      {/* App Branding & Active Playlist Header */}
+    <TVFocusGuideView
+      autoFocus
+      trapFocusUp
+      trapFocusDown
+      trapFocusLeft
+      onFocusEnter={onFocusPanel}
+      style={styles.container}
+    >
+      {/* Compact App Branding & Active Playlist Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
-          <Text style={styles.appTitle}>IP<Text style={styles.appAccent}>Tv</Text></Text>
+          <Text style={styles.appTitle}>
+            IP<Text style={styles.appAccent}>Tv</Text>
+          </Text>
           <View style={styles.tvBadge}>
             <Text style={styles.tvBadgeText}>TV</Text>
           </View>
@@ -40,7 +51,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps) {
           style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
           onPress={onOpenPlaylistModal}
         >
-          <Text style={styles.actionText}>📂 Playlists</Text>
+          <Text style={styles.actionText}>📂 Lists</Text>
         </Pressable>
       </View>
 
@@ -51,13 +62,26 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps) {
         data={categories}
         keyExtractor={(item) => item}
         showsVerticalScrollIndicator={false}
+        removeClippedSubviews={false}
+        initialNumToRender={20}
+        maxToRenderPerBatch={15}
+        windowSize={7}
         contentContainerStyle={styles.listContent}
+        {...(Platform.isTV
+          ? {
+              snapToAlignment: 'item' as const,
+              scrollAnimationDuration: 140,
+              scrollAnimationEasing: 'ease-out' as const,
+              snapToItemPadding: 6,
+            }
+          : {})}
         renderItem={({ item }) => {
           const isSelected = selectedCategory === item;
           const isFav = item === FAVORITES_CATEGORY;
 
           return (
             <Pressable
+              {...(Platform.isTV ? { scrollSnapAlign: 'center' as const } : {})}
               style={({ focused }) => [
                 styles.categoryItem,
                 isSelected && styles.categoryItemSelected,
@@ -79,32 +103,32 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch }: TVDrawerProps) {
           );
         }}
       />
-    </View>
+    </TVFocusGuideView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    width: 280,
+    width: 150,
     height: '100%',
     backgroundColor: '#0A0F1D',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingTop: 24,
-    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingHorizontal: 8,
   },
   header: {
-    marginBottom: 18,
+    marginBottom: 10,
   },
   logoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    gap: 6,
+    marginBottom: 2,
   },
   appTitle: {
     color: '#F8FAFC',
-    fontSize: 26,
+    fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
@@ -113,33 +137,33 @@ const styles = StyleSheet.create({
   },
   tvBadge: {
     backgroundColor: 'rgba(56, 189, 248, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
     borderRadius: 4,
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.4)',
   },
   tvBadgeText: {
     color: '#38BDF8',
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
   },
   playlistName: {
     color: '#94A3B8',
-    fontSize: 13,
+    fontSize: 11,
   },
   actionRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 20,
+    gap: 6,
+    marginBottom: 10,
   },
   actionButton: {
     flex: 1,
     backgroundColor: '#1E293B',
-    paddingVertical: 10,
-    borderRadius: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: '#334155',
   },
   actionButtonFocused: {
@@ -148,30 +172,30 @@ const styles = StyleSheet.create({
   },
   actionText: {
     color: '#F8FAFC',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
   },
   sectionHeader: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 10,
+    letterSpacing: 0.8,
+    marginBottom: 6,
   },
   listContent: {
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   categoryItem: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginBottom: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 2,
     borderWidth: 2,
     borderColor: 'transparent',
   },
   categoryItemSelected: {
     backgroundColor: 'rgba(30, 41, 59, 0.9)',
-    borderColor: 'rgba(56, 189, 248, 0.4)',
+    borderColor: 'rgba(56, 189, 248, 0.45)',
   },
   categoryItemFocused: {
     backgroundColor: '#0284C7',
@@ -180,7 +204,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     color: '#CBD5E1',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
   },
   categoryTextSelected: {
