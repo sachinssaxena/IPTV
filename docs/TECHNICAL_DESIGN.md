@@ -178,7 +178,7 @@ Key web playback details:
   - `android.software.leanback` (`required="false"`), `android.hardware.touchscreen` (`required="false"`), `android.hardware.faketouch` (`required="false"`).
   - `LAUNCHER` + `LEANBACK_LAUNCHER` intent-filters on `MainActivity` (`singleTask` launch mode).
   - `AudioControlsService` foreground service with `mediaPlayback` type and `androidx.media3.session.MediaSessionService` intent filter.
-- **`expo-build-properties`** + `android/gradle.properties` set `minSdkVersion=29`, `compileSdkVersion=37`, `targetSdkVersion=34`, `newArchEnabled=true`, and `hermesEnabled=true`.
+- **`expo-build-properties`** + `android/gradle.properties` set `minSdkVersion=28` (Fire OS 7+ / Android 9+), `compileSdkVersion=37`, `targetSdkVersion=34`, `newArchEnabled=true`, and `hermesEnabled=true`.
 
 ### 8.2 Metro Stubs for `react-native-tvos`
 `src/stubs/setup-env.js` and `src/stubs/unstable-internals.js` provide compatibility shims expected by `@expo/metro-runtime` when bundled against `react-native-tvos`.

@@ -5,7 +5,7 @@
 - **Android Package ID:** `com.sachinssaxena.iptv`
 - **Version:** `1.0.0` (`versionCode: 1`)
 - **Supported Native ABIs:** `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`
-- **Minimum Android SDK:** `minSdkVersion: 29` (Android 10 / Fire OS 8+; `compileSdkVersion: 37`, `targetSdkVersion: 34`)
+- **Minimum Android SDK:** `minSdkVersion: 28` (Android 9 Pie / Fire OS 7+; `compileSdkVersion: 37`, `targetSdkVersion: 34`)
 - **Primary Content:** Built-in [iptv-org](https://github.com/iptv-org/iptv) browser (by Country, Category, or Language) + custom M3U / M3U8 playlists side-by-side.
 
 ---
@@ -204,7 +204,7 @@ adb connect <TV_OR_FIRESTICK_IP>:5555
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-> **Fire OS / Android Version Compatibility:** `minSdkVersion` is set to `29` (Android 10) in `app.json` and `android/gradle.properties`. This supports **Fire OS 8** Fire TV Sticks (Android 11 / API 30) and **Android TV 10+**. Older Fire OS 6 (API 25) or Fire OS 7 (API 28) devices would require lowering `minSdkVersion` if supported by all native dependencies.
+> **Fire OS / Android Version Compatibility:** `minSdkVersion` is configured to `28` (Android 9 Pie) in `app.json` and `android/gradle.properties`. This natively supports **Fire OS 7** (e.g. Fire TV Stick 3rd Gen / Lite, 4K Max 1st Gen) and **Fire OS 8** (e.g. Fire TV Stick 4K 2nd Gen, 4K Max 2nd Gen), as well as all **Android TV 9+** devices. Older Fire OS 6 (API 25) devices would require lowering `minSdkVersion` further if native dependencies permit.
 
 ---
 
