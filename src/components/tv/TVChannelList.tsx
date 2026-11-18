@@ -204,11 +204,11 @@ export function TVChannelList({
           style={styles.flatList}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={false}
-          initialNumToRender={20}
-          maxToRenderPerBatch={15}
-          updateCellsBatchingPeriod={25}
-          windowSize={9}
+          removeClippedSubviews={Platform.OS === 'android'}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          updateCellsBatchingPeriod={30}
+          windowSize={Platform.isTV ? 4 : 7}
           getItemLayout={getItemLayout}
           onScrollToIndexFailed={() => {}}
           renderItem={renderItem}

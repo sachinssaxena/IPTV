@@ -16,6 +16,10 @@ interface TVPlayerProps {
   osdTriggerRef?: React.MutableRefObject<(() => void) | null>;
 }
 
+const MAX_AUTO_RETRIES = 3;
+const RETRY_BACKOFF_BASE_MS = 1500;
+const STALL_WATCHDOG_TIMEOUT_MS = 12000;
+
 export function TVPlayer({
   isFullscreen = false,
   onEnterFullscreen,
@@ -31,6 +35,35 @@ export function TVPlayer({
   const [hasError, setHasError] = useState(false);
   const [showOSD, setShowOSD] = useState(true);
   const osdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Stream Resilience & Auto-Recovery State
+  const [reconnectingState, setReconnectingState] = useState<{
+    isReconnecting: boolean;
+    attempt: number;
+    max: number;
+  }>({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
+
+  const retryCountRef = useRef<number>(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearRecoveryTimers = useCallback(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    if (stallTimerRef.current) {
+      clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      clearRecoveryTimers();
+    };
+  }, [clearRecoveryTimers]);
 
   // Audio & Subtitle Tracks
   const [audioTracks, setAudioTracks] = useState<AudioTrack[]>([]);
@@ -85,7 +118,27 @@ export function TVPlayer({
       if (payload.status === 'loading') {
         setIsBuffering(true);
         setHasError(false);
+
+        // Reset stall watchdog
+        if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+        stallTimerRef.current = setTimeout(() => {
+          if (retryCountRef.current < MAX_AUTO_RETRIES && activeChannel?.url) {
+            console.log('Stream buffer stall detected, soft reloading...');
+            retryCountRef.current += 1;
+            const attempt = retryCountRef.current;
+            setReconnectingState({ isReconnecting: true, attempt, max: MAX_AUTO_RETRIES });
+            try {
+              p.replace(activeChannel.url);
+              p.play();
+            } catch (e) {
+              console.warn('Stall recovery error:', e);
+            }
+          }
+        }, STALL_WATCHDOG_TIMEOUT_MS);
       } else if (payload.status === 'readyToPlay') {
+        clearRecoveryTimers();
+        retryCountRef.current = 0;
+        setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
         setIsBuffering(false);
         setHasError(false);
         p.play();
@@ -96,8 +149,31 @@ export function TVPlayer({
         setCurrentSubtitle(p.subtitleTrack);
         setCurrentVideo(p.videoTrack);
       } else if (payload.status === 'error') {
-        setIsBuffering(false);
-        setHasError(true);
+        if (retryCountRef.current < MAX_AUTO_RETRIES && activeChannel?.url) {
+          retryCountRef.current += 1;
+          const attempt = retryCountRef.current;
+          const backoffDelay = RETRY_BACKOFF_BASE_MS * attempt;
+          setReconnectingState({ isReconnecting: true, attempt, max: MAX_AUTO_RETRIES });
+          setIsBuffering(true);
+          setHasError(false);
+
+          if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = setTimeout(() => {
+            try {
+              if (activeChannel?.url) {
+                p.replace(activeChannel.url);
+                p.play();
+              }
+            } catch (e) {
+              console.warn('Auto-retry error:', e);
+            }
+          }, backoffDelay);
+        } else {
+          clearRecoveryTimers();
+          setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
+          setIsBuffering(false);
+          setHasError(true);
+        }
       }
     });
 
@@ -125,6 +201,10 @@ export function TVPlayer({
 
   // When active channel changes, replace stream source
   useEffect(() => {
+    clearRecoveryTimers();
+    retryCountRef.current = 0;
+    setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
+
     if (activeChannel?.url) {
       setHasError(false);
       setIsBuffering(true);
@@ -191,8 +271,18 @@ export function TVPlayer({
         </View>
       )}
 
+      {/* Non-blocking Auto-Reconnecting HUD */}
+      {reconnectingState.isReconnecting && (
+        <View style={styles.reconnectingPill} pointerEvents="none">
+          <ActivityIndicator size="small" color="#38BDF8" style={{ marginRight: 8 }} />
+          <Text style={styles.reconnectingText}>
+            Reconnecting stream ({reconnectingState.attempt}/{reconnectingState.max})...
+          </Text>
+        </View>
+      )}
+
       {/* Buffering Indicator */}
-      {isBuffering && (
+      {isBuffering && !reconnectingState.isReconnecting && (
         <View style={styles.centerOverlay} pointerEvents="none">
           <View style={styles.spinnerCard}>
             <ActivityIndicator size="small" color="#38BDF8" />
@@ -204,30 +294,41 @@ export function TVPlayer({
       {/* Error State */}
       {hasError && (
         <View style={styles.centerOverlay}>
-          <TVFocusGuideView autoFocus style={styles.errorCard}>
+          <View style={styles.errorCard}>
             <Text style={styles.errorTitle}>Stream Unavailable</Text>
             <Text style={styles.errorSubtitle}>
               Unable to play "{activeChannel?.name}". Stream may be offline or geoblocked.
             </Text>
             <View style={styles.actionRow}>
               <Pressable
+                hasTVPreferredFocus
+                style={({ focused }) => [
+                  styles.actionButton,
+                  styles.primaryActionButton,
+                  focused && styles.actionButtonFocused,
+                ]}
+                onPress={() => {
+                  clearRecoveryTimers();
+                  retryCountRef.current = 0;
+                  setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
+                  setHasError(false);
+                  setIsBuffering(true);
+                  if (activeChannel?.url) {
+                    player.replace(activeChannel.url);
+                    player.play();
+                  }
+                }}
+              >
+                <Text style={styles.actionButtonText}>Retry</Text>
+              </Pressable>
+              <Pressable
                 style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
                 onPress={() => switchChannel('next')}
               >
                 <Text style={styles.actionButtonText}>Next Channel</Text>
               </Pressable>
-              <Pressable
-                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
-                onPress={() => {
-                  setHasError(false);
-                  setIsBuffering(true);
-                  if (activeChannel?.url) player.replace(activeChannel.url);
-                }}
-              >
-                <Text style={styles.actionButtonText}>Retry</Text>
-              </Pressable>
             </View>
-          </TVFocusGuideView>
+          </View>
         </View>
       )}
 
@@ -427,6 +528,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(5, 8, 17, 0.45)',
   },
+  reconnectingPill: {
+    position: 'absolute',
+    top: 24,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.5)',
+    zIndex: 99,
+  },
+  reconnectingText: {
+    color: '#38BDF8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
   spinnerCard: {
     backgroundColor: 'rgba(15, 23, 42, 0.92)',
     paddingHorizontal: 18,
@@ -475,6 +595,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 2,
     borderColor: '#334155',
+  },
+  primaryActionButton: {
+    borderColor: '#38BDF8',
   },
   actionButtonFocused: {
     backgroundColor: '#0284C7',

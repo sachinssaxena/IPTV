@@ -1,0 +1,308 @@
+import React, { useCallback, useEffect, useRef } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  FlatList,
+  Pressable,
+  Image,
+  Platform,
+} from 'react-native';
+import { Channel } from '@/types/iptv';
+import { usePlaylistStore } from '@/stores/playlistStore';
+
+interface TVMiniGuideProps {
+  visible: boolean;
+  onClose: () => void;
+  onSelectChannel: (channel: Channel) => void;
+}
+
+const ITEM_HEIGHT = 48;
+const ITEM_MARGIN = 4;
+const ITEM_STRIDE = ITEM_HEIGHT + ITEM_MARGIN;
+
+export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuideProps) {
+  const activeChannel = usePlaylistStore((state) => state.activeChannel);
+  const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
+  const getFilteredChannels = usePlaylistStore((state) => state.getFilteredChannels);
+
+  const channels = getFilteredChannels();
+  const flatListRef = useRef<FlatList<Channel>>(null);
+
+  const activeIndex = channels.findIndex(
+    (c) => c.id === activeChannel?.id || (Boolean(c.url) && c.url === activeChannel?.url)
+  );
+
+  // Auto-scroll to active channel when mini-guide opens
+  useEffect(() => {
+    if (visible && activeIndex >= 0 && flatListRef.current) {
+      const timer = setTimeout(() => {
+        flatListRef.current?.scrollToIndex({
+          index: activeIndex,
+          animated: false,
+          viewPosition: 0.3,
+        });
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [visible, activeIndex]);
+
+  const keyExtractor = useCallback(
+    (item: Channel, index: number) => `miniguide-${item?.id || index}-${index}`,
+    []
+  );
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<Channel> | null | undefined, index: number) => ({
+      length: ITEM_STRIDE,
+      offset: ITEM_STRIDE * index,
+      index,
+    }),
+    []
+  );
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: Channel; index: number }) => {
+      const isActive =
+        item.id === activeChannel?.id ||
+        (Boolean(item.url) && item.url === activeChannel?.url);
+      const isInitialFocus = activeIndex >= 0 ? isActive : index === 0;
+
+      return (
+        <Pressable
+          hasTVPreferredFocus={visible && isInitialFocus}
+          style={({ focused }) => [
+            styles.channelRow,
+            isActive && styles.channelRowActive,
+            focused && styles.channelRowFocused,
+          ]}
+          onPress={() => onSelectChannel(item)}
+        >
+          <Text style={[styles.channelNumber, isActive && styles.channelNumberActive]}>
+            {index + 1}
+          </Text>
+
+          {item.logo ? (
+            <Image
+              source={{ uri: item.logo }}
+              style={styles.channelLogo}
+              resizeMode="contain"
+            />
+          ) : (
+            <View style={styles.channelLogoFallback}>
+              <Text style={styles.logoFallbackText}>
+                {item.name ? item.name.charAt(0).toUpperCase() : '•'}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.channelInfoCol}>
+            <Text
+              style={[styles.channelName, isActive && styles.channelNameActive]}
+              numberOfLines={1}
+            >
+              {item.name}
+            </Text>
+            {item.group && (
+              <Text style={styles.channelGroup} numberOfLines={1}>
+                {item.group}
+              </Text>
+            )}
+          </View>
+
+          {isActive && (
+            <View style={styles.playingBadge}>
+              <View style={styles.playingDot} />
+            </View>
+          )}
+        </Pressable>
+      );
+    },
+    [activeChannel?.id, activeChannel?.url, activeIndex, onSelectChannel, visible]
+  );
+
+  if (!visible) return null;
+
+  return (
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View style={styles.headerTitleRow}>
+          <Text style={styles.headerTitle} numberOfLines={1}>
+            {selectedCategory || 'Channels'}
+          </Text>
+          <Pressable
+            style={({ focused }) => [styles.closeBtn, focused && styles.closeBtnFocused]}
+            onPress={onClose}
+          >
+            <Text style={styles.closeBtnText}>✕</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.headerSubtitle}>
+          {channels.length} channels • ▶/Back Close
+        </Text>
+      </View>
+
+      {/* Virtualized Channel List */}
+      <FlatList
+        ref={flatListRef}
+        data={channels}
+        keyExtractor={keyExtractor}
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        getItemLayout={getItemLayout}
+        initialNumToRender={10}
+        maxToRenderPerBatch={6}
+        updateCellsBatchingPeriod={30}
+        windowSize={Platform.isTV ? 4 : 7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        showsVerticalScrollIndicator={false}
+        onScrollToIndexFailed={() => {}}
+        renderItem={renderItem}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 320,
+    backgroundColor: 'rgba(15, 23, 42, 0.94)',
+    borderRightWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    zIndex: 90,
+    paddingTop: 16,
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    overflow: 'hidden',
+  },
+  header: {
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 8,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerTitle: {
+    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
+    flex: 1,
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeBtnFocused: {
+    backgroundColor: '#0284C7',
+    transform: [{ scale: 1.08 }],
+  },
+  closeBtnText: {
+    color: '#94A3B8',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  headerSubtitle: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  list: {
+    flex: 1,
+    width: '100%',
+  },
+  listContent: {
+    paddingBottom: 20,
+  },
+  channelRow: {
+    height: ITEM_HEIGHT,
+    marginBottom: ITEM_MARGIN,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(30, 41, 59, 0.6)',
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  channelRowActive: {
+    backgroundColor: 'rgba(2, 132, 199, 0.25)',
+    borderColor: 'rgba(56, 189, 248, 0.4)',
+  },
+  channelRowFocused: {
+    backgroundColor: '#0284C7',
+    borderColor: '#38BDF8',
+    transform: [{ scale: 1.02 }],
+  },
+  channelNumber: {
+    width: 26,
+    color: '#64748B',
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  channelNumberActive: {
+    color: '#38BDF8',
+  },
+  channelLogo: {
+    width: 28,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    marginHorizontal: 8,
+  },
+  channelLogoFallback: {
+    width: 28,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginHorizontal: 8,
+  },
+  logoFallbackText: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  channelInfoCol: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  channelName: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  channelNameActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  channelGroup: {
+    color: '#64748B',
+    fontSize: 10,
+    marginTop: 1,
+  },
+  playingBadge: {
+    paddingLeft: 6,
+  },
+  playingDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#22C55E',
+  },
+});

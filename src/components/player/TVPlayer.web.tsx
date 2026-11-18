@@ -484,13 +484,11 @@ export function TVPlayer({
             </Text>
             <View style={styles.actionRow}>
               <Pressable
-                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
-                onPress={() => switchChannel('next')}
-              >
-                <Text style={styles.actionButtonText}>Next Channel (Down)</Text>
-              </Pressable>
-              <Pressable
-                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
+                style={({ focused }) => [
+                  styles.actionButton,
+                  styles.primaryActionButton,
+                  focused && styles.actionButtonFocused,
+                ]}
                 onPress={() => {
                   setHasError(false);
                   setIsBuffering(true);
@@ -506,6 +504,12 @@ export function TVPlayer({
                 }}
               >
                 <Text style={styles.actionButtonText}>Retry</Text>
+              </Pressable>
+              <Pressable
+                style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
+                onPress={() => switchChannel('next')}
+              >
+                <Text style={styles.actionButtonText}>Next Channel (Down)</Text>
               </Pressable>
             </View>
           </View>
@@ -703,6 +707,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#334155',
+  },
+  primaryActionButton: {
+    borderColor: '#38BDF8',
   },
   actionButtonFocused: {
     backgroundColor: '#38BDF8',
