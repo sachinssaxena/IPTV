@@ -45,10 +45,20 @@ export default function AppEntry() {
   }
 
   // Main 10-foot TV Layout
-  return <TVLayout onOpenOnboarding={() => setShowOnboarding(true)} />;
+  return (
+    <View style={styles.rootFill}>
+      <TVLayout onOpenOnboarding={() => setShowOnboarding(true)} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  rootFill: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+  },
   splashContainer: {
     flex: 1,
     backgroundColor: '#050811',

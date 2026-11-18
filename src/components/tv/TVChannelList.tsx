@@ -1,9 +1,8 @@
 import React, { useCallback, useMemo, useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable, Platform } from 'react-native';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 import { TVChannelCard, CHANNEL_ITEM_STRIDE } from '@/components/tv/TVChannelCard';
 import { Channel } from '@/types/iptv';
-import { TVFocusGuideView } from '@/utils/tv';
 
 interface TVChannelListProps {
   onEnterFullscreen?: () => void;
@@ -18,6 +17,7 @@ export function TVChannelList({
   onFocusPanel,
   preferInitialFocus = true,
 }: TVChannelListProps) {
+  const { height: windowHeight } = useWindowDimensions();
   const channels = usePlaylistStore((state) => state.channels);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
@@ -138,15 +138,12 @@ export function TVChannelList({
 
   const tvScrollProps = Platform.isTV
     ? {
-        snapToAlignment: 'item' as const,
-        scrollAnimationDuration: 150,
-        scrollAnimationEasing: 'ease-out' as const,
-        snapToItemPadding: 8,
+        snapToAlignment: 'start' as const,
       }
     : undefined;
 
   return (
-    <View onFocus={onFocusPanel} style={styles.container}>
+    <View onFocus={onFocusPanel} style={[styles.container, { height: windowHeight }]}>
       {/* Compact Header */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>

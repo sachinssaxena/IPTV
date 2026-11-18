@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text, Pressable, BackHandler, Platform, Image } from 'react-native';
+import { StyleSheet, View, Text, Pressable, BackHandler, Platform, Image, useWindowDimensions } from 'react-native';
 import { TVDrawer } from '@/components/tv/TVDrawer';
 import { TVChannelList } from '@/components/tv/TVChannelList';
 import { TVPlayer } from '@/components/player/TVPlayer';
@@ -22,6 +22,7 @@ const ZAPPING_DEBOUNCE_MS = 750;
 const NUMBER_COMMIT_MS = 1500;
 
 export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const searchQuery = usePlaylistStore((state) => state.searchQuery);
   const setSearchQuery = usePlaylistStore((state) => state.setSearchQuery);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
@@ -361,7 +362,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   useTVEventHandler(handleTVEvent);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { height: windowHeight, width: windowWidth }]}>
       {/* Category / Playlist Drawer */}
       {!isFullscreen && (
         <TVDrawer

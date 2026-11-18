@@ -1,7 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable, Platform } from 'react-native';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
-import { TVFocusGuideView } from '@/utils/tv';
 
 interface TVDrawerProps {
   onOpenPlaylistModal: () => void;
@@ -10,6 +9,7 @@ interface TVDrawerProps {
 }
 
 export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
+  const { height: windowHeight } = useWindowDimensions();
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
@@ -17,7 +17,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   return (
-    <View onFocus={onFocusPanel} style={styles.container}>
+    <View onFocus={onFocusPanel} style={[styles.container, { height: windowHeight }]}>
       {/* Compact App Branding & Active Playlist Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
@@ -64,10 +64,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
         contentContainerStyle={styles.listContent}
         {...(Platform.isTV
           ? {
-              snapToAlignment: 'item' as const,
-              scrollAnimationDuration: 140,
-              scrollAnimationEasing: 'ease-out' as const,
-              snapToItemPadding: 6,
+              snapToAlignment: 'start' as const,
             }
           : {})}
         renderItem={({ item }) => {
