@@ -3,6 +3,7 @@
     "name": "IPTv",
     "slug": "iptv",
     "scheme": "iptv",
+    "orientation": "landscape",
     "plugins": [
       [
         "expo-splash-screen",

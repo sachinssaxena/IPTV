@@ -130,6 +130,15 @@ android {
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            def arch = project.findProperty('reactNativeArchitectures')
+            if (arch && variant.buildType.name == 'release') {
+                outputFileName = "iptv-${arch}-release.apk"
+            }
+        }
+    }
 }
 
 // Apply static values from `gradle.properties` to the `android.packagingOptions`

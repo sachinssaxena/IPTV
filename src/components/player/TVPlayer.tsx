@@ -228,8 +228,21 @@ export function TVPlayer({
     return () => clearTimeout(t);
   }, [isFullscreen, triggerOSD]);
 
+  const lastTapRef = useRef<number>(0);
   const handlePressPlayer = () => {
     if (isModalOpen) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 320) {
+      // Double tap toggles fullscreen on touch/tablet
+      if (isFullscreen) {
+        onExitFullscreen?.();
+      } else {
+        onEnterFullscreen?.();
+      }
+      lastTapRef.current = 0;
+      return;
+    }
+    lastTapRef.current = now;
     if (showOSD) {
       setShowOSD(false);
     } else {
@@ -347,6 +360,12 @@ export function TVPlayer({
           style={[styles.osdContainer, !isFullscreen && styles.osdContainerPreview]}
           pointerEvents={isFullscreen ? 'box-none' : 'none'}
         >
+          {isFullscreen && (
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setShowOSD(false)}
+            />
+          )}
           <View style={styles.osdTopBar}>
             <View style={styles.liveBadge}>
               <View style={styles.liveDot} />
