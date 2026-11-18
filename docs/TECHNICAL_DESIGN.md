@@ -217,6 +217,15 @@ sequenceDiagram
 - **Viewport Centering:** Calls `flatListRef.current.scrollToIndex({ index: selectedIndex, animated: false, viewPosition: 0.3 })`.
 - **Native Focus Override:** Calls `activeItemRef.current?.requestTVFocus()` (which invokes native Android `View.requestFocus()`), cleanly overriding Android's Euclidean raycast.
 
+#### Symmetric 3-Column Navigation & Focus Arrival Guard (`TVLayout.tsx`)
+In a multi-column TV layout, pressing Right moves spatially across panels:
+$$\text{Categories Drawer (Left)} \longleftrightarrow \text{Channel List (Center)} \longleftrightarrow \text{Fullscreen Video Player (Right)}$$
+
+To prevent race conditions between Android's synchronous native spatial focus movement and React's `useTVEventHandler`:
+- When navigating Right from `TVDrawer`, native focus shifts to `TVChannelCard` and synchronously triggers `onFocusPanel()`, which sets `focusedPanelRef.current = 'channels'` and records `lastChannelsFocusTimeRef.current = Date.now()`.
+- `TVLayout.tsx` checks `if (Date.now() - lastChannelsFocusTimeRef.current < 350) return;` inside `case 'right'`.
+- This 350ms arrival window guarantees that a single Right click only moves focus into the Channel List. A deliberate *second* Right press from the Channel List is required to enter Fullscreen playback. Conversely, pressing Left from the Channel List returns deterministically to the active category in the Drawer.
+
 ---
 
 ### 6.3 Fullscreen Translucent Mini-Guide (`TVMiniGuide.tsx`)

@@ -85,15 +85,20 @@ Organized into three parallel columns designed for 10-foot legibility:
 3. **Right Column — Video Player Pane (Remaining Screen):**
    - Live 60fps video preview with title, live badge, and quality pill overlay.
 
-#### Operating Rules in Split-Screen Mode:
+#### Operating Rules in Split-Screen Mode (Symmetric 3-Column Navigation):
+Navigation flows symmetrically across the three columns:
+$$\textbf{Categories Drawer (Left)} \underset{\text{Left}}{\overset{\text{Right}}{\longleftrightarrow}} \textbf{Channel List (Center)} \underset{\text{Back}}{\overset{\text{Right}}{\longleftrightarrow}} \textbf{Fullscreen Video (Right)}$$
+
 - **Moving between Columns:**
-  - In Categories Drawer, pressing **D-pad Right (►)** shifts focus to the Channel List, landing on the active playing channel.
-  - In Channel List, pressing **D-pad Left (◄)** moves focus directly to the **currently active category** in the Drawer (auto-scrolling to keep it centered). Focus *never* jumps to an arbitrary vertical scanline neighbor.
+  - **Press 1 on D-pad Right (►) from Categories Drawer:** Shifts focus into the Channel List, landing directly on the active playing channel. A built-in 350ms arrival guard protects against accidental double-skips into fullscreen.
+  - **Press 2 on D-pad Right (►) from Channel List:** Enters Fullscreen Playback.
+  - **Press D-pad Left (◄) from Channel List:** Moves focus directly back to the **currently active category** in the Drawer (auto-scrolling to keep it centered). Focus *never* jumps to an arbitrary vertical scanline neighbor.
+  - **Press BACK (↩) from Fullscreen:** Returns focus to the Channel List.
 - **Tuning a Channel:**
   - Pressing **SELECT / OK** on a channel card immediately switches the video preview on the right.
 - **Entering Fullscreen:**
-  - Press **D-pad Right (►)** while focused on any channel card.
-  - OR press **SELECT / OK twice** on the active channel.
+  - Press **D-pad Right (►)** while focused on any channel card (press #2).
+  - OR press **SELECT / OK twice** on the active channel card.
 - **Adding to Favorites:**
   - **Long-press SELECT / OK** on any channel card to toggle its favorite status. A gold star (★) confirms the channel is saved to the cross-playlist Favorites category.
 

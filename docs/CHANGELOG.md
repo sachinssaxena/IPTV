@@ -146,15 +146,16 @@ Because `listWrapper` had `flex: 1` (flex basis 0), its intrinsic content height
 
 | Attribute | Details |
 |---|---|
-| **Defect ID** | `DEFECT-TV-001` |
+| **Defect ID** | `DEFECT-TV-001` (Criteria 1 & 2) |
 | **Component** | `src/components/tv/TVDrawer.tsx`, `src/components/tv/TVLayout.tsx` |
-| **Commit Fixed** | `pending-verification` |
+| **Commit Fixed** | `d82d740` & `439d12a` |
 | **Impact** | High (Release Blocker) — Navigating Left from a scrolled channel (e.g. Channel #20 at $y \approx 650\text{px}$) jumped focus to Category #11 ("Culture") rather than returning to active Category #0 ("All Channels"). |
 
 #### Technical Mechanics & Root Cause
 1. `hasTVPreferredFocus={isSelected}` in `TVDrawer.tsx` is an **initial mount property**. It does not redirect runtime focus shifts once the native view hierarchy is instantiated.
 2. In React Native Android, pressing D-pad Left triggers the native Android view system: `View.focusSearch(FOCUS_LEFT)` ➔ `FocusFinder.findNextFocus(root, currentView, FOCUS_LEFT)`.
 3. Android's native `FocusFinder` executes a pure 2D Euclidean spatial raycast directly on the UI thread without consulting React state. When on a channel card at $y \approx 650\text{px}$, the nearest view in the Left direction is the category item that physically shares that $y$-scanline, completely bypassing React's `selectedCategory` state.
+4. Furthermore, calling `activeItemRef.current?.requestTVFocus?.()` was silently swallowed because React Native 0.88 New Architecture (Fabric) does not expose native commands as direct methods on host instances.
 
 #### Accountability Assignment
 - **Who Caused It:** **Developer Lead & Technical Supervisor**. Both assumed that declaring `hasTVPreferredFocus={isSelected}` on list items would inform runtime 2D spatial search.
@@ -163,10 +164,46 @@ Because `listWrapper` had `flex: 1` (flex basis 0), its intrinsic content height
 #### Agent Prevention Note & Rule
 > [!IMPORTANT]
 > **RULE TV-FOCUS-001:** Multi-column 10-foot TV layouts **MUST NOT rely on native 2D Euclidean spatial search across columns**. When moving focus across parallel vertical lists (e.g. Channel List ➔ Categories Drawer):
-> 1. Intercept the hardware D-pad event in `TVLayout.tsx` (`case 'left'`).
-> 2. Programmatically steer native focus via an imperative handle (`TVDrawerRef.focusActiveCategory()`).
-> 3. Call `scrollToIndex` to bring the active item into view.
-> 4. Invoke `activeItemRef.current?.requestTVFocus()` to force native Android focus to the selected item.
+> 1. Wrap the target list in a `<TVFocusGuideView destinations={[activeDestination]}>`.
+> 2. Dispatch the Fabric native command `Commands.requestTVFocus(activeItemRef.current)` via `react-native/Libraries/Components/View/ViewNativeComponent`.
+> 3. Call `scrollToIndex({ index, viewPosition: 0.3 })` to bring the active item into view.
+
+---
+
+### Incident 5: Premature Fullscreen Entry on Right Navigation / DEFECT-TV-001 Criterion 3 (`TVLayout.tsx`)
+
+| Attribute | Details |
+|---|---|
+| **Defect ID** | `DEFECT-TV-001` (Criterion 3) |
+| **Component** | `src/components/tv/TVLayout.tsx`, `src/components/tv/TVChannelList.tsx` |
+| **Commit Fixed** | `439d12a` |
+| **Impact** | High — Pressing D-pad Right once from Categories Drawer skipped the Channel List entirely and immediately launched Fullscreen video playback. |
+
+#### Technical Mechanics & Root Cause
+When the user was in `TVDrawer` and pressed D-pad Right:
+1. Android's native focus system moved native focus to `TVChannelCard` in the channel list *before* `useTVEventHandler` fired on JS thread.
+2. Focused `TVChannelCard` invoked `onFocusPanel()`, which synchronously updated `focusedPanelRef.current = 'channels'`.
+3. When `useTVEventHandler(case 'right')` fired for that same physical button press, it evaluated `focusedPanelRef.current === 'channels'` and immediately called `enterFullscreen()`.
+4. As a result, a single D-pad Right intended to move from Drawer ➔ Channels executed two transitions at once (Drawer ➔ Channels ➔ Fullscreen).
+
+#### Accountability Assignment
+- **Who Caused It:** **Developer Lead**. Tied synthetic modal transitions (`enterFullscreen`) directly to directional D-pad events without protecting against synchronous native spatial focus arrivals.
+- **Who Caught It:** **Senior QA Engineer (`qa_reviewer`) & Product Owner**. QA detected the skipped channel column during physical hardware re-test and PO locked the release gate until resolved.
+
+#### Agent Prevention Note & Rule
+> [!IMPORTANT]
+> **RULE D-PAD-TRANSITION-001:** Never trigger destructive view mode changes or fullscreen expansions on directional D-pad events without **debouncing against recent native panel focus arrivals**:
+> ```tsx
+> const lastChannelsFocusTimeRef = useRef<number>(0);
+> // In onFocusPanel for channels:
+> lastChannelsFocusTimeRef.current = Date.now();
+> // In case 'right':
+> if (Date.now() - lastChannelsFocusTimeRef.current < 350) {
+>   return; // Ignore the right key that brought focus into this panel
+> }
+> enterFullscreen();
+> ```
+> A single directional D-pad press must never cascade across multiple panels. Every panel boundary crossing must require an independent, deliberate keypress.
 
 ---
 
