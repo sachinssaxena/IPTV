@@ -8,6 +8,7 @@ import {
   Image,
   Platform,
   useWindowDimensions,
+  Dimensions,
 } from 'react-native';
 import { Channel } from '@/types/iptv';
 import { usePlaylistStore } from '@/stores/playlistStore';
@@ -24,6 +25,10 @@ const ITEM_STRIDE = ITEM_HEIGHT + ITEM_MARGIN;
 
 export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuideProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const effectiveHeight =
+    windowHeight && windowHeight > 200
+      ? windowHeight
+      : Dimensions.get('window').height || 720;
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const getFilteredChannels = usePlaylistStore((state) => state.getFilteredChannels);
@@ -150,14 +155,14 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
         ref={flatListRef}
         data={channels}
         keyExtractor={keyExtractor}
-        style={[styles.list, { height: windowHeight - 80, flexGrow: 1, flexShrink: 1 }]}
+        style={[styles.list, { height: effectiveHeight - 80, flexGrow: 1, flexShrink: 1 }]}
         contentContainerStyle={styles.listContent}
         getItemLayout={getItemLayout}
         initialNumToRender={10}
         maxToRenderPerBatch={6}
         updateCellsBatchingPeriod={30}
         windowSize={Platform.isTV ? 4 : 7}
-        removeClippedSubviews={Platform.OS === 'android'}
+        removeClippedSubviews={false}
         showsVerticalScrollIndicator={false}
         onScrollToIndexFailed={() => {}}
         renderItem={renderItem}
@@ -180,7 +185,6 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingHorizontal: 12,
     paddingBottom: 16,
-    overflow: 'hidden',
   },
   header: {
     paddingBottom: 12,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
 interface TVDrawerProps {
@@ -10,6 +10,8 @@ interface TVDrawerProps {
 
 export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const screenHeight = Dimensions.get('window').height;
+  const effectiveHeight = windowHeight && windowHeight > 200 ? windowHeight : (screenHeight > 200 ? screenHeight : 720);
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
@@ -17,7 +19,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   return (
-    <View onFocus={onFocusPanel} style={[styles.container, { height: windowHeight }]}>
+    <View onFocus={onFocusPanel} style={[styles.container, { height: effectiveHeight }]}>
       {/* Compact App Branding & Active Playlist Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
@@ -55,7 +57,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       <FlatList
         data={categories}
         keyExtractor={(item) => item}
-        style={[styles.flatList, { height: windowHeight - 140, flexGrow: 1, flexShrink: 1 }]}
+        style={[styles.flatList, { height: effectiveHeight - 140, flexGrow: 1, flexShrink: 1 }]}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
         initialNumToRender={20}
@@ -111,7 +113,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 8,
     paddingBottom: 12,
-    overflow: 'hidden',
   },
   flatList: {
     flex: 1,

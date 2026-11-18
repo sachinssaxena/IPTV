@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
 import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 import { TVChannelCard, CHANNEL_ITEM_STRIDE } from '@/components/tv/TVChannelCard';
 import { Channel } from '@/types/iptv';
@@ -18,6 +18,8 @@ export function TVChannelList({
   preferInitialFocus = true,
 }: TVChannelListProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const screenHeight = Dimensions.get('window').height;
+  const effectiveHeight = windowHeight && windowHeight > 200 ? windowHeight : (screenHeight > 200 ? screenHeight : 720);
   const channels = usePlaylistStore((state) => state.channels);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
@@ -198,14 +200,14 @@ export function TVChannelList({
           ref={flatListRef}
           data={filteredChannels}
           keyExtractor={keyExtractor}
-          style={[styles.flatList, { height: windowHeight - 90, flexGrow: 1, flexShrink: 1 }]}
+          style={[styles.flatList, { height: effectiveHeight - 90, flexGrow: 1, flexShrink: 1 }]}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          removeClippedSubviews={Platform.OS === 'android'}
-          initialNumToRender={12}
-          maxToRenderPerBatch={8}
+          removeClippedSubviews={false}
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
           updateCellsBatchingPeriod={30}
-          windowSize={Platform.isTV ? 4 : 7}
+          windowSize={Platform.isTV ? 5 : 7}
           getItemLayout={getItemLayout}
           onScrollToIndexFailed={() => {}}
           renderItem={renderItem}
@@ -228,7 +230,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 10,
     paddingBottom: 12,
-    overflow: 'hidden',
   },
   flatList: {
     flex: 1,
