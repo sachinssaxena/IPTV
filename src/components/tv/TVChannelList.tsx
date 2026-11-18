@@ -132,10 +132,11 @@ export function TVChannelList({
           hasTVPreferredFocus={shouldPreferFocus}
           onSelect={handleSelectChannel}
           onToggleFavorite={toggleFavorite}
+          onFocus={onFocusPanel}
         />
       );
     },
-    [activeChannel?.id, activeIndex, favoriteSet, handleSelectChannel, preferInitialFocus, toggleFavorite]
+    [activeChannel?.id, activeIndex, favoriteSet, handleSelectChannel, onFocusPanel, preferInitialFocus, toggleFavorite]
   );
 
   return (

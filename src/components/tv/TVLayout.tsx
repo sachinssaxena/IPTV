@@ -49,6 +49,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
 
   const drawerRef = useRef<TVDrawerRef>(null);
   const focusedPanelRef = useRef<FocusedPanel>('channels');
+  const lastChannelsFocusTimeRef = useRef<number>(0);
   const focusedOSDPillRef = useRef<{ pill: OSDPill; since: number }>({ pill: null, since: 0 });
   const lastSelectPressRef = useRef<number>(0);
   const osdTriggerRef = useRef<(() => void) | null>(null);
@@ -246,8 +247,21 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
             setShowMiniGuide(false);
             return;
           }
-          if (!isFullscreen && focusedPanelRef.current === 'channels') {
-            enterFullscreen();
+          if (!isFullscreen) {
+            if (focusedPanelRef.current === 'drawer') {
+              focusedPanelRef.current = 'channels';
+              lastChannelsFocusTimeRef.current = Date.now();
+              return;
+            }
+            if (focusedPanelRef.current === 'channels') {
+              // If focus just arrived in the channels panel (e.g. from drawer spatial navigation),
+              // ignore this right key event to prevent premature entry into fullscreen.
+              if (Date.now() - lastChannelsFocusTimeRef.current < 350) {
+                return;
+              }
+              enterFullscreen();
+              return;
+            }
           } else if (isFullscreen && !isOSDVisible) {
             osdTriggerRef.current?.();
           }
@@ -389,6 +403,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
           onOpenSearch={() => setShowSearchModal(true)}
           onFocusPanel={() => {
             focusedPanelRef.current = 'channels';
+            lastChannelsFocusTimeRef.current = Date.now();
           }}
         />
       )}

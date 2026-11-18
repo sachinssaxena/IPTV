@@ -118,12 +118,14 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
       {/* Quick Action Buttons */}
       <View style={styles.actionRow}>
         <Pressable
+          onFocus={onFocusPanel}
           style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
           onPress={onOpenSearch}
         >
           <Text style={styles.actionText}>🔍 Search</Text>
         </Pressable>
         <Pressable
+          onFocus={onFocusPanel}
           style={({ focused }) => [styles.actionButton, focused && styles.actionButtonFocused]}
           onPress={onOpenPlaylistModal}
         >
@@ -156,6 +158,7 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
 
             return (
               <Pressable
+                onFocus={onFocusPanel}
                 ref={(instance) => {
                   if (isSelected && instance) {
                     activeItemRef.current = instance;
