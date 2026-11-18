@@ -4,6 +4,23 @@ All notable changes, architectural pivots, bug fixes, and post-mortem incident a
 
 ---
 
+## [1.3.0] — 2026-11-19
+
+### Added
+- **Physical Media Keys (Epic 1):** Full support for hardware Play/Pause remote keys (Android keycodes `85` `KEYCODE_MEDIA_PLAY_PAUSE`, `126` `KEYCODE_MEDIA_PLAY`, `127` `KEYCODE_MEDIA_PAUSE`) across both split-screen and fullscreen playback modes.
+- **Upper-Third Transient HUD Badge:** 1.5s non-blocking pill anchored at `top: 80, alignSelf: 'center'` displaying `⏸ Paused` / `▶ Playing` with smooth auto-dismiss.
+- **Stall Watchdog Pause Quarantine:** Intentionally pausing the stream sets `isUserPausedRef.current = true` and clears `stallTimerRef`, completely preventing the 12s buffer stall watchdog from triggering false soft-reloads while paused.
+- **Live-Edge Extended Drift Recovery:** Tracks `pausedAtTimeRef`; if resuming playback after an extended pause ($> 30\text{s}$), automatically reloads the stream to catch up to the broadcast live edge and prevent buffer starvation.
+- **High-Speed 10-Channel Page Leaping (Epic 2):** Dedicated Rewind (`89` `MEDIA_REWIND` ⏪) and Fast-Forward (`90` `MEDIA_FAST_FORWARD` ⏩) key handlers supporting $\pm 10$ channel skipping:
+  - **Split-Screen Channel List:** Bounded leaping with auto-scroll and Fabric `Commands.requestTVFocus` focus steering to keep native D-pad spatial flow continuous.
+  - **Fullscreen Mini-Guide:** Quick leaping with clamped boundary limits (`[0, channels.length - 1]`).
+  - **Fullscreen Video Zapping HUD:** Skips $\pm 10$ channels instantly with transient `⏩ Leap (+10)` / `⏪ Leap (-10)` badge before debounced tuning commits.
+
+### Fixed
+- **INC-CHANNEL-002 (Channel Fallback to Index 0):** Fixed stream switching and reload fallback to Channel #1 ("DD Arunprabha") by implementing dual-key identification (`channel.id || channel.url`) across `selectChannel`, `switchChannel`, and `loadPlaylist`.
+
+---
+
 ## [1.2.1] — 2026-11-19
 
 ### Added
@@ -239,6 +256,41 @@ The Docker command passed `-v "iptv_gradle_home:/opt/gradle-home"`, but never se
 > -v "iptv_gradle_home:/opt/gradle-home" -e GRADLE_USER_HOME=/opt/gradle-home
 > ```
 > In addition, always pass `CMAKE_BUILD_PARALLEL_LEVEL` and `--max-workers` matching the host CPU logical cores.
+
+---
+
+### Incident 6: Channel Fallback to Index 0 on Missing ID (`playlistStore.ts`)
+
+| Attribute | Details |
+|---|---|
+| **Defect ID** | `INC-CHANNEL-002` |
+| **Component** | `src/stores/playlistStore.ts` |
+| **Commit Fixed** | `ca1b8e2` |
+| **Impact** | High — Channel switching or store rehydration unexpectedly reverted the active stream to Channel #1 ("DD Arunprabha") whenever M3U entries lacked static IDs. |
+
+#### Technical Mechanics & Root Cause
+In `usePlaylistStore.switchChannel` and `loadPlaylist`, channel lookups matched strictly on `c.id === current.id`:
+```tsx
+// BUGGY CODE:
+const currentIndex = channels.findIndex((c) => c.id === current.id);
+if (currentIndex === -1) {
+  get().selectChannel(channels[0]); // Fell back blindly to index 0!
+  return;
+}
+```
+In live M3U playlists, channels without an explicit `#EXTINF` `tvg-id` receive synthetic IDs generated at parse time (`${id}-${index}`). If the playlist was reloaded or channels were filtered, the object IDs could drift or be absent, yielding `currentIndex === -1`. Consequently, invoking `switchChannel('next')` reset the active channel back to `channels[0]` ("DD Arunprabha"). Furthermore, `StorageService.setLastChannelId` persisted only `channel.id`, failing to restore channels that lacked explicit IDs.
+
+#### Accountability Assignment
+- **Who Caused It:** **Developer Lead**. Built identity lookups on an optional metadata field (`channel.id`) without URL fallback.
+- **Who Caught It:** **Technical Supervisor & Developer Lead**. Uncovered during Sprint 2 test verification when switching channels in filtered views.
+
+#### Agent Prevention Note & Rule
+> [!IMPORTANT]
+> **RULE CHANNEL-ID-001:** In IPTV applications where M3U metadata is non-standardized, channel equality and lookup operations **MUST ALWAYS use dual-key identity matching (`channel.id || channel.url`)**:
+> ```tsx
+> const isMatch = (c) => (current.id && c.id === current.id) || (Boolean(current.url) && c.url === current.url);
+> ```
+> Additionally, fallback logic must search the unfiltered `allChannels` store before ever defaulting to `channels[0]`.
 
 ---
 *Maintained under sole ownership of the Technical Supervisor & Principal Architect.*

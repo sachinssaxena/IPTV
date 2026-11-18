@@ -52,7 +52,7 @@ Welcome to the **IPTv** remote control reference manual. This guide explains how
 
 ## 2. Primary 10-Foot Living Room Navigation Patterns
 
-With 800+ channels and a remote that has no number buttons, IPTv provides 5 intuitive, high-speed browsing patterns:
+With 800+ channels and a remote that has no number buttons, IPTv provides 6 intuitive, high-speed browsing patterns:
 
 ```mermaid
 flowchart TD
@@ -62,12 +62,14 @@ flowchart TD
   Mini["2. Translucent Mini-Guide (Left / Menu)"]
   Zap["3. Rapid Zapping HUD (Up / Down)"]
   Page["4. Quick Page Leap (Rewind / Fast-Forward)"]
-  Search["5. Voice & Text Search (Alexa / Menu)"]
+  PlayPause["5. Play / Pause Media Transport (⏯)"]
+  Search["6. Voice & Text Search (Alexa / Menu)"]
 
   User --> Browse
   User --> Mini
   User --> Zap
   User --> Page
+  User --> PlayPause
   User --> Search
 ```
 
@@ -137,14 +139,33 @@ For traditional television channel flipping:
 
 ### Pattern 4: Page Leaping via Media Keys (Rewind ⏪ / Fast-Forward ⏩)
 
-For jumping across large channel lists without holding D-pad Down for 30 seconds:
-- In the Channel List or Mini-Guide, pressing **Rewind (⏪)** skips **10 channels backward**.
-- Pressing **Fast-Forward (⏩)** skips **10 channels forward**.
-- Enables rapid navigation across 800+ channels with minimal remote clicks.
+For jumping across large channel lists without holding D-pad Down for 30 seconds, IPTv utilizes the dedicated hardware Rewind (`89`) and Fast-Forward (`90`) buttons on the Fire TV remote:
+- **In Split-Screen Channel List:**
+  - Pressing **Rewind (⏪)** skips **10 channels backward**.
+  - Pressing **Fast-Forward (⏩)** skips **10 channels forward**.
+  - Clamps automatically at the list boundaries (`index = 0` or `index = length - 1`) and uses native Fabric focus steering (`Commands.requestTVFocus`) so subsequent D-pad presses continue smoothly from the new item.
+- **In Fullscreen Mini-Guide:**
+  - Skips $\pm 10$ channels with smooth auto-scrolling to keep the newly selected item in view.
+- **In Fullscreen Video Mode (Direct Zapping):**
+  - Pressing Rewind or Fast-Forward brings up the Zapping HUD with an instant `⏪ Leap (-10)` or `⏩ Leap (+10)` badge.
+  - Allows rapid 10-channel leaping across the channel lineup; commits automatically after 750ms debounce or immediately on **SELECT / OK**.
 
 ---
 
-### Pattern 5: Voice & Text Channel Search (`🔍 Search`)
+### Pattern 5: Hardware Play / Pause Media Transport (⏯)
+
+The Fire TV remote's dedicated **Play / Pause (`⏯`)** button (Keycodes `85`, `126`, `127`) works universally across all modes:
+- **Instant Non-Blocking HUD Feedback:**
+  - Pressing `⏯` immediately shows a subtitle-safe transient HUD badge in the upper third (`top: 80, alignSelf: 'center'`): `⏸ Paused` or `▶ Playing`.
+  - Automatically fades out after 1.5 seconds without blocking video content or subtitles.
+- **Buffer Stall Watchdog Quarantine:**
+  - Pausing intentionally suspends the 12-second stream watchdog, ensuring the app never misinterprets an intentional pause as a buffer stall or triggers false reconnection attempts.
+- **Live-Edge Extended Drift Recovery:**
+  - When pausing a live stream for longer than 30 seconds, resuming automatically reloads the broadcast stream to re-sync with the live edge, preventing buffer starvation and stale segment playback.
+
+---
+
+### Pattern 6: Voice & Text Channel Search (`🔍 Search`)
 
 - **Opening:** Select `🔍 Search` in the Drawer or in the Channel List header.
 - **Voice Input:** Press and hold the **Alexa Mic button** on your Fire TV remote to speak channel names (e.g. *"Sports"*, *"News"*, *"Discovery"*).

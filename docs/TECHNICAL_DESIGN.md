@@ -298,6 +298,37 @@ To prevent race conditions between Android's synchronous native spatial focus mo
 
 ---
 
+### 6.5 Physical Media Transport (Play/Pause) & Watchdog Quarantine
+- **Key Interception:** Android keycodes `85` (`KEYCODE_MEDIA_PLAY_PAUSE`), `126` (`KEYCODE_MEDIA_PLAY`), and `127` (`KEYCODE_MEDIA_PAUSE`) route imperatively via `TVPlayerRef.triggerPlayPause()`.
+- **Upper-Third Transient HUD Badge:** An auto-dismissing (1.5s) floating badge is anchored at `top: 80, alignSelf: 'center'` with `#0F172A` glassmorphism rendering `⏸ Paused` or `▶ Playing` without obstructing lower-third broadcast subtitles.
+- **Watchdog Pause Quarantine:** Intentionally pausing sets `isUserPausedRef.current = true` and clears `stallTimerRef`. This prevents the 12-second stream watchdog from misidentifying an intentional pause as a stream freeze and avoids spurious reconnect attempts.
+- **Extended Drift Live-Edge Recovery:** Tracks `pausedAtTimeRef`. When unpausing after an extended pause ($> 30\text{s}$), the player calls `player.replace(url)` to reload the manifest at the broadcast live edge, preventing buffer starvation and stale TS chunks.
+
+---
+
+### 6.6 Fast 10-Channel Page Leaping & Fabric Focus Steering
+- **Key Interception:** Hardware Rewind `89` (`MEDIA_REWIND` ⏪) and Fast-Forward `90` (`MEDIA_FAST_FORWARD` ⏩).
+- **Split-Screen Channel List:**
+  - `TVChannelListRef.pageLeap(direction, step = 10)` calculates clamped target index: `Math.min(currentIndex + 10, channels.length - 1)` or `Math.max(currentIndex - 10, 0)`.
+  - Executes `flatListRef.current.scrollToIndex({ index: targetIdx, animated: true, viewPosition: 0.3 })`.
+  - Steers native focus via `Commands.requestTVFocus(itemRefs.current[targetIdx])`, ensuring the Android native focus system stays aligned with the virtualized list.
+- **Fullscreen Mini-Guide:** `TVMiniGuideRef.pageLeap(direction, step = 10)` skips 10 channels with clamped boundaries and auto-scrolling.
+- **Fullscreen Video Zapping HUD:** Skips $\pm 10$ channels instantly with transient `⏩ Leap (+10)` / `⏪ Leap (-10)` badge, committing after 750ms.
+
+---
+
+### 6.7 Channel Identification & Dual-Key Resolution (INC-CHANNEL-002)
+- To eliminate playback fallback to channel index 0 (DD Arunprabha) during playlist reloads or filtering:
+  - Channel equality is evaluated using dual-key matching:
+    ```tsx
+    const isMatch = (c: Channel) =>
+      (current.id && c.id === current.id) || (Boolean(current.url) && c.url === current.url);
+    ```
+  - `StorageService.setLastChannelId` persists `channel.id || channel.url`.
+  - On store rehydration, `loadPlaylist` tests both ID and URL against stored state before falling back, and searches `allChannels` if filtered channel lookups fail.
+
+---
+
 ## 7. Build Pipeline & Packaging Optimization
 
 ### 7.1 Single-ABI Build Architecture
