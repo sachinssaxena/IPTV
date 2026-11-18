@@ -15,7 +15,9 @@ docker run --rm --name iptv-builder `
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "Fire TV Stick APK build completed successfully!" -ForegroundColor Green
-    Get-Item "android/app/build/outputs/apk/release/*.apk" | Select-Object Name, Length, LastWriteTime
+    New-Item -ItemType Directory -Path "release-apks" -Force | Out-Null
+    Copy-Item "android/app/build/outputs/apk/release/iptv-armeabi-v7a-release.apk" "release-apks/iptv-firetv-armeabi-v7a-release.apk" -Force
+    Get-Item "release-apks/*" | Select-Object Name, Length, LastWriteTime
 } else {
     Write-Host "Fire TV build failed with exit code $LASTEXITCODE" -ForegroundColor Red
 }
