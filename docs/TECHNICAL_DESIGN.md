@@ -368,6 +368,7 @@ flowchart LR
    - 0 TypeScript errors (`tsc --noEmit`).
    - Clean ESLint audit across all modified components.
    - Code review verifying closure safety, Yoga explicit bounding, and focus redirection.
+   - **Strict Documentation Gate:** Comprehensive verification and audit of `docs/CLASSES_AND_FUNCTIONS.md` ensuring all exported types, interfaces, refs, and internal methods are synchronized with codebase reality.
 2. **Gate 2 — Physical Device E2E Automated Verification:**
    - Standardized 7-step test script executed via ADB on physical Amazon Fire TV Stick (`192.168.1.7:5555`).
    - Screencap validation of 3-column split view, category filtering, fullscreen playback, mini-guide auto-centering, zapping HUD, and stream auto-recovery without stale redirects.

@@ -1,6 +1,9 @@
 # IPTv — Classes, Components & Functions Reference
 
-This document catalogs all TypeScript types, constants, Zustand store actions, service methods, React components, Metro stubs, server proxy functions, and native Android classes in the repository.
+**Document Version:** 2.1.0  
+**Last Updated:** November 2026  
+**Owner & Maintainer:** Technical Supervisor & Principal Architect  
+**Supervisory Gate:** Strict Release Gate 1 Requirement (`tsc --noEmit` & Symbol Audit)
 
 ---
 
@@ -21,7 +24,18 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
 
 ### `src/constants/theme.ts`
 
-- **`Colors`:** Palette object defining `background` (`#050811`), `card` (`#0F172A`), `cardBorder`, `cardFocused` (`#0284C7`), `cardActive`, `textPrimary` (`#F8FAFC`), `textSecondary` (`#94A3B8`), `textMuted` (`#64748B`), `accent` (`#38BDF8`), `live` (`#EF4444`), and `favorite` (`#FBBF24`).
+- **`Colors`:** Palette object defining:
+  - `background`: `#050811` (Deep Space Dark)
+  - `card`: `#0F172A` (Slate Surface)
+  - `cardBorder`: `rgba(255, 255, 255, 0.08)`
+  - `cardFocused`: `#0284C7` (Sky Cyan Focus Glow)
+  - `cardActive`: `rgba(56, 189, 248, 0.15)`
+  - `textPrimary`: `#F8FAFC`
+  - `textSecondary`: `#94A3B8`
+  - `textMuted`: `#64748B`
+  - `accent`: `#38BDF8`
+  - `live`: `#EF4444` (Live Pulse Red)
+  - `favorite`: `#FBBF24` (Amber Gold Star)
 - **`TV_SPACING`:** Layout spacing tokens `{ sm: 8, md: 16, lg: 24, xl: 32 }`.
 
 ---
@@ -34,19 +48,35 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
 
 ### `usePlaylistStore` (`create<PlaylistState>`)
 
+| State Property | Type | Description |
+| :--- | :--- | :--- |
+| `playlists` | `Playlist[]` | All saved local and remote playlists. |
+| `activePlaylist` | `Playlist \| null` | Currently active/selected playlist. |
+| `channels` | `Channel[]` | All deduplicated channels in the active playlist. |
+| `categories` | `string[]` | Extracted group names + `All Channels` + `★ Favorites`. |
+| `selectedCategory` | `string` | Currently focused category filter. |
+| `activeChannel` | `Channel \| null` | Currently tuned live channel. |
+| `favorites` | `string[]` | Channel ID string set of favorited channels. |
+| `favoriteChannels` | `Channel[]` | Complete `Channel` objects preserved for independent favorites. |
+| `recents` | `string[]` | Up to 20 recently watched channel IDs. |
+| `searchQuery` | `string` | Active text/voice search query filter. |
+| `isLoading` | `boolean` | Network/M3U parse loading indicator. |
+| `errorMessage` | `string \| null` | Stored error message on playlist failure. |
+
 | Action / Selector | Signature | Behavior |
 | :--- | :--- | :--- |
-| `init` | `() => Promise<void>` | Loads `playlists`, `activePlaylistId`, `favorites`, and `recents` concurrently from `StorageService`, then invokes `loadPlaylist` on the active (or first) saved playlist. |
-| `loadPlaylist` | `(playlist: Playlist) => Promise<boolean>` | Fetches and parses `playlist.url` via `M3UParser.fetchAndParse`. Extracts and sorts unique `group` names, prepends `ALL_CHANNELS_CATEGORY` and `FAVORITES_CATEGORY`, restores `lastChannelId` if present in parsed channels (else `channels[0]`), and persists `activePlaylistId`. Returns `false` if URL is missing, empty, or fetch fails. |
-| `addIptvOrgPlaylist` | `(type: 'country' \| 'category' \| 'language' \| 'all', codeOrId: string, name: string) => Promise<boolean>` | Resolves the `iptv-org` M3U URL via `IptvOrgService`, creates a `Playlist` (`iptv-org: ${name}`), calls `loadPlaylist`, and on success prepends & persists it via `StorageService.savePlaylists`. |
-| `addCustomPlaylist` | `(name: string, url: string) => Promise<boolean>` | Creates a `'custom-m3u'` `Playlist`, calls `loadPlaylist`, and on success prepends & persists it. |
-| `deletePlaylist` | `(id: string) => Promise<void>` | Removes playlist by `id`, persists updated list, and if the deleted playlist was active either loads `updated[0]` or clears `activePlaylist`, `channels`, `categories`, and `activeChannel`. |
+| `init` | `() => Promise<void>` | Loads playlists, active ID, favorites, favorite channel objects, and recents from `StorageService` concurrently; auto-loads active or first playlist. |
+| `loadPlaylist` | `(playlist: Playlist) => Promise<boolean>` | Fetches and parses `playlist.url` via `M3UParser.fetchAndParse`. Extracts unique sorted groups, restores `lastChannelId`, and persists `activePlaylistId`. Returns `false` on failure. |
+| `addIptvOrgPlaylist` | `(type, codeOrId, name) => Promise<boolean>` | Resolves `iptv-org` URL via `IptvOrgService`, calls `loadPlaylist`, and persists to `StorageService`. |
+| `addCustomPlaylist` | `(name: string, url: string) => Promise<boolean>` | Creates custom M3U playlist, loads it, and persists to storage. |
+| `deletePlaylist` | `(id: string) => Promise<void>` | Removes playlist by ID, persists update, and reselects remaining or clears active state. |
 | `selectCategory` | `(category: string) => void` | Updates `selectedCategory`. |
-| `selectChannel` | `(channel: Channel) => void` | Sets `activeChannel`, prepends `channel.id` to `recents` (deduplicated, max 20), and persists `recents` and `lastChannelId`. |
-| `switchChannel` | `(direction: 'next' \| 'prev') => void` | Navigates to the next or previous channel within `getFilteredChannels()`, wrapping around list boundaries. |
-| `toggleFavorite` | `(channelId: string) => void` | Toggles `channelId` membership in `favorites` and persists via `StorageService.saveFavorites`. |
-| `setSearchQuery` | `(query: string) => void` | Updates `searchQuery`. |
-| `getFilteredChannels` | `() => Channel[]` | Filters `channels` by `selectedCategory` (`FAVORITES_CATEGORY`, `ALL_CHANNELS_CATEGORY`, or matching `group`) and case-insensitive substring match of `searchQuery` against `name`, `group`, or `tvgName`. |
+| `selectChannel` | `(channel: Channel) => void` | Sets `activeChannel`, updates `recents` (max 20), persists `recents` and `lastChannelId`. |
+| `switchChannel` | `(direction: 'next' \| 'prev') => void` | Cycles to adjacent channel within `getFilteredChannels()`, wrapping around list edges. |
+| `toggleFavorite` | `(channel: Channel \| string) => void` | Adds/removes channel from `favorites` and `favoriteChannels`, persisting to storage. |
+| `isFavorite` | `(channel: Channel) => boolean` | Evaluates if channel is in the user's favorites list. |
+| `setSearchQuery` | `(query: string) => void` | Updates active `searchQuery`. |
+| `getFilteredChannels` | `() => Channel[]` | Returns filtered list based on `selectedCategory` and `searchQuery` substring matching. |
 
 ---
 
@@ -60,32 +90,33 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
   - `POPULAR_COUNTRIES: IptvOrgCountry[]` (12 preset countries)
   - `POPULAR_CATEGORIES: IptvOrgCategory[]` (12 preset categories)
   - `POPULAR_LANGUAGES: IptvOrgLanguage[]` (17 preset languages)
-- **`IptvOrgService` methods:**
-  - `getCountryPlaylistUrl(countryCode: string): string` — Returns `${BASE_PLAYLIST_URL}/countries/${countryCode.toLowerCase()}.m3u`.
-  - `getCategoryPlaylistUrl(categoryId: string): string` — Returns `${BASE_PLAYLIST_URL}/categories/${categoryId.toLowerCase()}.m3u`.
-  - `getLanguagePlaylistUrl(langCode: string): string` — Returns `${BASE_PLAYLIST_URL}/languages/${langCode.toLowerCase()}.m3u`.
-  - `getIndexPlaylistUrl(): string` — Returns `${BASE_PLAYLIST_URL}/index.m3u`.
-  - `fetchAllCountries(): Promise<IptvOrgCountry[]>` — Fetches `/countries.json`; falls back to `POPULAR_COUNTRIES` on error or non-OK response.
-  - `fetchAllCategories(): Promise<IptvOrgCategory[]>` — Fetches `/categories.json`; falls back to `POPULAR_CATEGORIES`.
-  - `fetchAllLanguages(): Promise<IptvOrgLanguage[]>` — Fetches `/languages.json`; falls back to `POPULAR_LANGUAGES`.
+- **`IptvOrgService` Methods:**
+  - `getCountryPlaylistUrl(countryCode: string): string`
+  - `getCategoryPlaylistUrl(categoryId: string): string`
+  - `getLanguagePlaylistUrl(langCode: string): string`
+  - `getIndexPlaylistUrl(): string`
+  - `fetchAllCountries(): Promise<IptvOrgCountry[]>`
+  - `fetchAllCategories(): Promise<IptvOrgCategory[]>`
+  - `fetchAllLanguages(): Promise<IptvOrgLanguage[]>`
 
 ### 3.2 `src/services/playlist/m3uParser.ts`
 
-- **`M3UParser` methods:**
-  - `parse(m3uContent: string): Channel[]` — Parses raw M3U text using `iptv-playlist-parser`, normalizes `Channel` fields (`group` defaults to `'General'`, unique `id` generated as `${id}-${index}`), falls back to `fallbackParse` on exception, and deduplicates via `deduplicateChannels`.
-  - `deduplicateChannels(channels: Channel[]): Channel[]` — Removes entries missing `url`, with duplicate lowercase `url`, or with duplicate `${cleanName}:::${cleanGroup}`.
-  - `fetchAndParse(url: string): Promise<Channel[]>` — Fetches M3U content with a `20000ms` `AbortController` timeout and `User-Agent: IPTv/1.0.0 (Android TV / ExoPlayer)`, throws on non-OK HTTP status, and returns `this.parse(text)`.
-  - `fallbackParse(content: string): Channel[]` — Line-by-line regex parser matching `#EXTINF:` (`tvg-logo`, `group-title`, `tvg-id`, display name after last `,`) followed by `http://`, `https://`, or `rtmp://` URL lines.
+- **`M3UParser` Methods:**
+  - `parse(m3uContent: string): Channel[]`: Parses raw M3U via `iptv-playlist-parser`, normalizes metadata, falls back to `fallbackParse` on syntax errors, and deduplicates.
+  - `deduplicateChannels(channels: Channel[]): Channel[]`: Strips empty URLs, duplicate URLs (case-insensitive), and duplicate `name:::group` keys.
+  - `fetchAndParse(url: string): Promise<Channel[]>`: Fetches with 20s `AbortController` timeout and custom TV `User-Agent`.
+  - `fallbackParse(content: string): Channel[]`: High-resiliency regex line parser matching `#EXTINF:` metadata tags followed by stream URLs.
 
 ### 3.3 `src/services/storage/storageService.ts`
 
 - **Constants:**
-  - `STORAGE_KEYS`: `@iptv_playlists`, `@iptv_active_playlist_id`, `@iptv_favorites`, `@iptv_recents`, `@iptv_settings`, `@iptv_last_channel_id`.
+  - `STORAGE_KEYS`: `@iptv_playlists`, `@iptv_active_playlist_id`, `@iptv_favorites`, `@iptv_favorite_channels`, `@iptv_recents`, `@iptv_settings`, `@iptv_last_channel_id`.
   - `DEFAULT_SETTINGS: UserSettings`: `{ autoPlayOnLaunch: true, osdTimeoutMs: 5000, bufferMs: 15000, enableHardwareDecoder: true, theme: 'dark' }`.
-- **`StorageService` methods:**
+- **`StorageService` Methods:**
   - `getPlaylists(): Promise<Playlist[]>` / `savePlaylists(playlists: Playlist[]): Promise<void>`
   - `getActivePlaylistId(): Promise<string | null>` / `setActivePlaylistId(id: string): Promise<void>`
   - `getFavorites(): Promise<string[]>` / `saveFavorites(favorites: string[]): Promise<void>`
+  - `getFavoriteChannels(): Promise<Channel[]>` / `saveFavoriteChannels(channels: Channel[]): Promise<void>`
   - `getRecents(): Promise<string[]>` / `saveRecents(recents: string[]): Promise<void>`
   - `getLastChannelId(): Promise<string | null>` / `setLastChannelId(channelId: string): Promise<void>`
   - `getSettings(): Promise<UserSettings>` / `saveSettings(settings: UserSettings): Promise<void>`
@@ -94,8 +125,8 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
 
 ## 4. App Entrypoints (`src/app/`)
 
-- **`RootLayout()`** (`src/app/_layout.tsx`): Configures `ThemeProvider` (`DarkTheme`), hidden `StatusBar`, and Expo Router `Stack` with `headerShown: false`, `animation: 'fade'`, and black full-viewport `contentStyle`.
-- **`AppEntry()`** (`src/app/index.tsx`): Initializes `usePlaylistStore`, displays loading splash while initializing, switches between `OnboardingScreen` and `TVLayout`, and tracks `showOnboarding` modal state.
+- **`RootLayout()`** (`src/app/_layout.tsx`): Configures `ThemeProvider` (`DarkTheme`), hidden `StatusBar`, and Expo Router `Stack` with `headerShown: false`, `animation: 'fade'`, and `#050811` background.
+- **`AppEntry()`** (`src/app/index.tsx`): App entry coordinator. Displays splash loading screen during store initialization, routes between `OnboardingScreen` and `TVLayout`, and manages onboarding modal state.
 
 ---
 
@@ -103,99 +134,148 @@ This document catalogs all TypeScript types, constants, Zustand store actions, s
 
 ### 5.1 Onboarding
 - **`OnboardingScreen({ onPlaylistLoaded, onCancel, showCancel }: OnboardingScreenProps)`** (`src/components/onboarding/OnboardingScreen.tsx`):
-  - Internal handlers:
-    - `handleSelectCountry(code, name)` — Calls `addIptvOrgPlaylist('country', code, name)` and invokes `onPlaylistLoaded()` on success.
-    - `handleSelectCategory(id, name)` — Calls `addIptvOrgPlaylist('category', id, name)`.
-    - `handleSelectLanguage(code, name)` — Calls `addIptvOrgPlaylist('language', code, name)`.
-    - `handleAddCustom()` — Validates non-empty `customUrl`, calls `addCustomPlaylist(customName || 'Custom M3U', customUrl)`.
-    - `handleLoadDemo()` — Calls `handleSelectCategory('news', 'Global News')`.
-  - Supports `'countries' | 'categories' | 'languages'` tabs and a custom M3U form.
+  - Renders 3-tab preset selector (`Countries`, `Categories`, `Languages`), custom M3U form input, and "Quick Launch Free News Channels" demo button.
 
-### 5.2 TV Chrome & Navigation (`src/components/tv/` & `src/utils/`)
-- **`src/utils/tv.ts` / `src/utils/tv.web.ts`**:
-  - Platform-split TV utilities exporting `TVFocusGuideView` and `useTVEventHandler` (`react-native` native TV primitives on Android/iOS; `View` pass-through + `window` `keydown`/`keyup` mapping on Web).
-- **`TVLayout({ onOpenOnboarding }: TVLayoutProps)`** (`TVLayout.tsx`):
-  - Coordinates `isFullscreen`, `showPlaylistModal`, `showSearchModal`, `isPlayerModalOpen`, and `isOSDVisible` states; handles Android `BackHandler` and `useTVEventHandler` (`left`, `right`, `up`, `down`, `select` double-press, `menu`, `info`, `channelUp`, `channelDown`); renders `TVDrawer`, `TVChannelList`, `TVPlayer`, `PlaylistModal`, and `SearchModal`.
-- **`TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps)`** (`TVDrawer.tsx`):
-  - Compact `150px` panel wrapped in `TVFocusGuideView autoFocus`; renders branding, active playlist name, Search / Lists action buttons, and a `FlatList` of `categories` bound to `selectCategory`.
-- **`TVChannelList({ onEnterFullscreen, onOpenSearch, onFocusPanel, preferInitialFocus }: TVChannelListProps)`** (`TVChannelList.tsx`):
-  - Compact `260px` panel wrapped in `TVFocusGuideView autoFocus`; uses `useMemo` to filter `channels` by `selectedCategory` and `searchQuery`, fixed-stride `getItemLayout` (`48px`), auto-scroll to `activeChannel`, active search filter pill, and `handleSelectChannel` (switches channel on first press, calls `onEnterFullscreen` on second press of the active channel).
-- **`TVChannelCard({ channel, index, isActive, isFavorite, hasTVPreferredFocus, onSelect, onToggleFavorite }: TVChannelCardProps)`** (`TVChannelCard.tsx`):
-  - Fixed-height (`44px`) focusable channel row displaying 1-based index, `expo-image` logo (or 2-letter uppercase fallback), channel name/group, favorite star (`★`), and `NOW` badge. Triggers `onSelect` on press and `onToggleFavorite` on long press.
-- **`SearchModal({ visible, initialQuery, onApply, onClose }: SearchModalProps)`** (`SearchModal.tsx`):
-  - TV-focusable search modal with `TextInput`, `Clear Filter`, and `Apply Search` actions.
-- **`PlaylistModal({ visible, onClose, onOpenOnboarding }: PlaylistModalProps)`** (`PlaylistModal.tsx`):
-  - Modal wrapped in `TVFocusGuideView autoFocus` listing saved playlists with `iptv-org` / `M3U` badge, active indicator (`✓ ACTIVE`), two-step delete confirmation (`confirmDeleteId` state via `handleDelete`), and "+ Add Another Playlist" trigger.
-  - Internal handlers: `handleSelectPlaylist(playlist)`, `handleDelete(id)`.
+### 5.2 TV Chrome & Navigation (`src/components/tv/`)
 
-### 5.3 Video Player & Modals (`src/components/player/`)
+#### `TVDrawer` (`src/components/tv/TVDrawer.tsx`)
+- **Exported Interface `TVDrawerRef`:**
+  - `focusActiveCategory: () => void`: Scrolls categories `FlatList` to active category and forces native Fabric focus via `Commands.requestTVFocus`.
+- **Exported Interface `TVDrawerProps`:**
+  - `onOpenPlaylistModal: () => void`
+  - `onOpenSearch: () => void`
+  - `onFocusPanel?: () => void`
+- **Component Signature:**
+  - `export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(...)`
+- **Focus Defense:** Wraps category list in `<TVFocusGuideView destinations={[activeDestination]}>` and triggers `Commands.requestTVFocus(activeItemRef.current)` to eliminate Euclidean focus misdirection (DEFECT-TV-001).
 
-#### `TVPlayer` — Native (`src/components/player/TVPlayer.tsx`)
-- **`TVPlayer({ isFullscreen, onEnterFullscreen, onExitFullscreen, onModalVisibilityChange, onOSDVisibilityChange, onOSDPillFocus, osdTriggerRef }: TVPlayerProps)`**:
-  - Creates Media3/ExoPlayer instance via `useVideoPlayer` with `loop = true` and listeners for `statusChange`, `availableAudioTracksChange`, `audioTrackChange`, `availableSubtitleTracksChange`, `subtitleTrackChange`, `sourceLoad`, and `videoTrackChange`.
-  - On TV (`Platform.isTV`), wraps the player in a non-focusable `View` (preventing browse-mode focus theft) and renders a focus-capturing `Pressable` (`fullscreenCaptureLayer`) when `isFullscreen && !showOSD && !isModalOpen` so Center/OK reliably opens the OSD (`☰ Channels`, `⚙️ Quality`, `🔊 Audio`, `💬 Subs`).
-  - Internal helpers:
-    - `triggerOSD()`: Shows OSD and resets a 5000ms auto-hide timer (held open via `isModalOpenRef` if a modal is visible).
-    - `handlePressPlayer()`: Toggles `showOSD` on touch/non-TV unless a modal is open.
-    - `handleSelectQuality(option: QualityOption)`: Updates `selectedQualityId` / label and assigns `player.maxResolution`.
-    - `formatResolutionBadge()`: Returns `${currentVideo.size.height}p` when known, otherwise `selectedQualityLabel`.
+#### `TVChannelList` (`src/components/tv/TVChannelList.tsx`)
+- **Exported Interface `TVChannelListRef`:**
+  - `pageLeap: (direction: 'forward' | 'backward', step?: number) => void`: Quick-skips channel focus by $\pm 10$ items with boundary clamping and auto-scroll.
+- **Exported Interface `TVChannelListProps`:**
+  - `onEnterFullscreen?: () => void`
+  - `onOpenSearch?: () => void`
+  - `onFocusPanel?: () => void`
+  - `preferInitialFocus?: boolean`
+- **Component Signature:**
+  - `export const TVChannelList = forwardRef<TVChannelListRef, TVChannelListProps>(...)`
+- **Virtualization:** Uses fixed-stride `getItemLayout` (`CHANNEL_ITEM_STRIDE = 54`), `windowSize = 5`, and `maxToRenderPerBatch = 8` to safeguard 1GB RAM Fire TV Sticks.
 
-#### `TVPlayer` — Web (`src/components/player/TVPlayer.web.tsx`)
-- **`class ProxyLoader extends Hls.DefaultConfig.loader`**:
-  - Overrides `this.load(context, config, callbacks)` to prefix non-proxied `context.url` values with `/api/proxy?url=${encodeURIComponent(context.url)}`.
-- **`TVPlayer({ onToggleSidebar }: TVPlayerProps)`**:
-  - Manages `<video>` DOM ref (`videoRef`) and `Hls` instance ref (`hlsRef`).
-  - Internal helpers:
-    - `attemptPlay(video: HTMLVideoElement)`: Attempts unmuted `video.play()`; on rejection (e.g., `NotAllowedError`), switches to `video.muted = true` and displays the unmute banner.
-    - `unmute()`: Restores `video.muted = false`, `video.volume = 1.0`, and calls `video.play()`.
-    - `toggleMute()`: Alternates mute/unmute state (`M` keyboard shortcut and OSD Sound/Unmute pill).
-    - `triggerOSD()`: Shows OSD and sets 5000ms timer.
-    - `handlePressPlayer()`: Unmutes if muted, otherwise toggles OSD.
-    - `handleSelectQuality(option: QualityOption)`: Sets `hls.currentLevel = -1` for `'auto'` or the matching level index in `hls.levels`.
-    - `handleSelectAudioTrack(track: AudioTrack)`: Updates `hls.audioTrack` index.
-    - `handleSelectSubtitleTrack(track: SubtitleTrack | null)`: Sets `hls.subtitleTrack = -1` for off, or the matching index.
-    - `formatResolutionBadge()`: Returns `${currentVideo.size.height}p` or `selectedQualityLabel`.
+#### `TVChannelCard` (`src/components/tv/TVChannelCard.tsx`)
+- **Exported Constants:**
+  - `CHANNEL_CARD_HEIGHT = 50`
+  - `CHANNEL_CARD_MARGIN = 4`
+  - `CHANNEL_ITEM_STRIDE = CHANNEL_CARD_HEIGHT + CHANNEL_CARD_MARGIN` (54px)
+- **Exported Interface `TVChannelCardProps`:**
+  - `channel: Channel`
+  - `index: number`
+  - `isActive: boolean`
+  - `isFavorite: boolean`
+  - `hasTVPreferredFocus?: boolean`
+  - `onSelect: (channel: Channel) => void`
+  - `onToggleFavorite: (channel: Channel) => void`
+  - `onFocus?: () => void`
+  - `cardRef?: (instance: any) => void`
+- **Component:** `React.memo(TVChannelCard)` with 2-letter fallback avatars and long-press favorite toggling.
 
-#### `QualitySelectorModal` (`src/components/player/QualitySelectorModal.tsx`)
-- Exported interface: **`QualityOption`** (`id`, `label`, `resolution: VideoSize | null`, `badge?`, `bitrate?`, `frameRate?`).
-- **`QualitySelectorModal({ visible, onClose, availableTracks, currentTrack, selectedQualityId, onSelectQuality }: QualitySelectorModalProps)`**:
-  - Sorts `availableTracks` descending by height then bitrate.
-  - Builds options strictly from stream metadata:
-    - `> 1` tracks: `Auto (Adaptive Bitrate)` + each stream track (`4K` / `FHD` / `HD` / `${height}p` / `SD`).
-    - `1` track: Single fixed profile.
-    - `0` tracks with active `currentTrack.size`: Single direct stream profile.
-    - Otherwise: `Default Stream Quality (Original Broadcast)`.
+#### `TVMiniGuide` (`src/components/tv/TVMiniGuide.tsx`)
+- **Exported Interface `TVMiniGuideRef`:**
+  - `pageLeap: (direction: 'forward' | 'backward', step?: number) => void`: Skips $\pm 10$ channels in the Mini-Guide drawer.
+- **Exported Interface `TVMiniGuideProps`:**
+  - `visible: boolean`
+  - `onClose: () => void`
+  - `onSelectChannel: (channel: Channel) => void`
+- **Component Signature:**
+  - `export const TVMiniGuide = forwardRef<TVMiniGuideRef, TVMiniGuideProps>(...)`
+- **Viewport Layout:** Explicitly bound to `height: effectiveHeight` (`flex: 1` enclosed `listWrapper`) to prevent Yoga absolute-positioning collapse (INC-LAYOUT-002). Automatically centers active channel at `viewPosition: 0.3` and auto-dismisses on channel switch with OSD banner surfacing.
 
-#### `TrackSelectorModal` (`src/components/player/TrackSelectorModal.tsx`)
-- **`TrackSelectorModal({ visible, type, onClose, audioTracks, currentAudioTrack, onSelectAudioTrack, subtitleTracks, currentSubtitleTrack, onSelectSubtitleTrack }: TrackSelectorModalProps)`**:
-  - Renders either audio stream selection (`audioTracks`) or subtitle selection (`Off` option + `subtitleTracks`), highlighting the active track and displaying language/default badges.
+#### `TVLayout` (`src/components/tv/TVLayout.tsx`)
+- **Exported Interface `TVLayoutProps`:**
+  - `onOpenOnboarding: () => void`
+- **Component:** `TVLayout({ onOpenOnboarding }: TVLayoutProps)`
+- **Architectural Responsibilities:**
+  - Panel state coordinator: `drawerRef`, `channelListRef`, `playerRef`, `miniGuideRef`.
+  - Focused panel tracker: `focusedPanelRef.current = 'drawer' | 'channels' | 'player'`.
+  - Focus Arrival Guard: `lastChannelsFocusTimeRef` (350ms window) preventing premature fullscreen entry on D-pad Right.
+  - Zapping HUD: 750ms debounced channel switcher (`zappingTarget`, `zappingTimerRef`).
+  - Direct Numeric Keypad: Keycodes 7–16 (`0`–`9`) with 1.5s commit buffer (`[Ch X]`).
+  - Physical Media Transport Handlers: Keycodes 85, 126, 127 (`Play/Pause`), 89, 90 (`Rewind/Fast-Forward` Page Leaping).
+  - Priority Dismissal Hierarchy (Back Button): Modal ➔ Mini-Guide ➔ OSD ➔ Fullscreen Exit ➔ App Exit.
+
+#### Modals
+- **`SearchModal({ visible, initialQuery, onApply, onClose }: SearchModalProps)`** (`SearchModal.tsx`): TV-focusable search overlay with `TextInput`, `Clear Filter`, and `Apply Search`.
+- **`PlaylistModal({ visible, onClose, onOpenOnboarding }: PlaylistModalProps)`** (`PlaylistModal.tsx`): Modal listing saved playlists with two-step deletion confirmation and "+ Add Another Playlist" action.
 
 ---
 
-## 6. Web Server & CORS Proxy (`server.js`)
+### 5.3 Video Player (`src/components/player/`)
+
+#### Native Player (`src/components/player/TVPlayer.tsx`)
+- **Exported Interface `TVPlayerRef`:**
+  - `triggerPlayPause: (action?: 'play' | 'pause' | 'toggle') => void`: Imperative transport controller with 1.5s HUD indicator and watchdog pause quarantine.
+  - `isPlaying: () => boolean`: Returns active playback state.
+- **Exported Interface `TVPlayerProps`:**
+  - `isFullscreen?: boolean`
+  - `onEnterFullscreen?: () => void`
+  - `onExitFullscreen?: () => void`
+  - `onModalVisibilityChange?: (isOpen: boolean) => void`
+  - `onOSDVisibilityChange?: (isVisible: boolean) => void`
+  - `onOSDPillFocus?: (pill: OSDPill) => void`
+  - `osdTriggerRef?: React.MutableRefObject<(() => void) | null>`
+- **Component Signature:**
+  - `export const TVPlayer = forwardRef<TVPlayerRef, TVPlayerProps>(...)`
+- **Resilience Engine:**
+  - `activeChannelRef`: Mutable ref preventing stale closure falling back to channel #1 (INC-PLAYER-001).
+  - Exponential Backoff: `MAX_AUTO_RETRIES = 3` (1.5s, 3.0s, 4.5s backoff retries).
+  - Stall Watchdog: `STALL_WATCHDOG_TIMEOUT_MS = 12000` auto-reloading stalled live streams.
+  - Pause Quarantine: `isUserPausedRef` blocks stall watchdog from firing while intentionally paused.
+  - Live Edge Catch-Up: Evaluates `pausedAtTimeRef`; if paused $>30$s, reloads stream to prevent buffer starvation.
+  - Transient HUD Badges: Subtitle-safe badge at `top: 80` (`⏸ Paused` / `▶ Playing`) auto-dismissing after 1.5s.
+  - Tablet Touch: Single tap for OSD, double-tap for fullscreen toggle, outside tap to dismiss.
+
+#### Web Player (`src/components/player/TVPlayer.web.tsx`)
+- **Exported Interface `TVPlayerRef`:**
+  - `triggerPlayPause: (action?: 'play' | 'pause' | 'toggle') => void`
+  - `isPlaying: () => boolean`
+- **Class `ProxyLoader extends Hls.DefaultConfig.loader`**: Proxies HLS manifests and TS segments through `/api/proxy?url=...`.
+- **Component Signature:**
+  - `export const TVPlayer = forwardRef<TVPlayerRef, TVPlayerProps>(...)`
+- **Autoplay Recovery:** Detects `NotAllowedError`, falls back to muted playback, and displays interactive unmute banner.
+
+#### Modals
+- **`QualitySelectorModal`** (`src/components/player/QualitySelectorModal.tsx`):
+  - Interface `QualityOption` (`id, label, resolution, badge?, bitrate?, frameRate?`).
+  - Exposes stream resolution profiles (`Auto`, `4K`, `FHD`, `HD`, `SD`, or fixed broadcast profile).
+- **`TrackSelectorModal`** (`src/components/player/TrackSelectorModal.tsx`):
+  - Exposes multi-audio language switching and embedded subtitle/closed-caption selection.
+
+---
+
+## 6. Utilities & Stubs (`src/utils/` & `src/stubs/`)
+
+- **`src/utils/tv.ts`**: Platform native TV primitives: `TVFocusGuideView`, `useTVEventHandler`, and `TVHWEvent`.
+- **`src/utils/tv.web.ts`**: Web fallback pass-through mapping browser keyboard arrows to TV events.
+- **`src/stubs/setup-env.js`**: Shim for `react-native/setup-env` required by `@expo/metro-runtime` on `react-native-tvos`.
+- **`src/stubs/unstable-internals.js`**: Re-exports `AssetSourceResolver` from `react-native/Libraries/Image/AssetSourceResolver`.
+
+---
+
+## 7. Web Server & CORS Proxy (`server.js`)
 
 | Function / Handler | Signature | Behavior |
 | :--- | :--- | :--- |
-| `rewriteM3u8` | `(content: string, baseUrl: string) => string` | Parses an M3U8 manifest line-by-line; rewrites `URI="..."` attributes inside `#`-prefixed HLS tags (`#EXT-X-KEY`, `#EXT-X-MEDIA`, `#EXT-X-MAP`) and bare stream/segment lines to `/api/proxy?url=<encoded absolute URL>` resolved against `baseUrl`. |
-| `handleProxy` | `(req: http.IncomingMessage, res: http.ServerResponse, parsedUrl: URL) => Promise<void>` | Handles `OPTIONS` CORS preflight (`204`), validates `?url=` (`400` if missing), forwards `Range` and `User-Agent` headers to upstream with `redirect: 'follow'`, rewrites `.m3u8`/playlist responses via `rewriteM3u8`, and pipes binary/TS responses via `Readable.fromWeb(upstreamRes.body)` with `Access-Control-Allow-Origin: *`. Returns `502` on upstream failure. |
-| `handleStatic` | `(req: http.IncomingMessage, res: http.ServerResponse, pathname: string) => void` | Resolves normalized static asset paths inside `DIST_DIR` (`dist/`), falls back to `dist/index.html` for SPA routes, sets MIME type from `MIME_TYPES`, and sets `no-cache` on `.html` or 1-year `immutable` caching on static assets. |
+| `rewriteM3u8` | `(content: string, baseUrl: string) => string` | Rewrites `#EXT-X-KEY`, `#EXT-X-MEDIA`, `#EXT-X-MAP` URIs and media segment lines to `/api/proxy?url=...`. |
+| `handleProxy` | `(req, res, parsedUrl) => Promise<void>` | Pipes upstream HLS manifests and TS video chunks with permissive CORS headers. |
+| `handleStatic` | `(req, res, pathname) => void` | Serves production static files from `dist/` with immutable caching. |
 
 ---
 
-## 7. Native Android Entrypoints & Tooling
+## 8. Build Pipeline Scripts & Artifacts
 
-### `android/app/src/main/java/com/sachinssaxena/iptv/`
-- **`MainApplication`** (`class MainApplication : Application(), ReactApplication`):
-  - Exposes `reactHost: ReactHost` built via `ExpoReactHostFactory.getDefaultReactHost` with autolinked `PackageList(this).packages`.
-  - In `onCreate()`, configures `DefaultNewArchitectureEntryPoint.releaseLevel` from `BuildConfig.REACT_NATIVE_RELEASE_LEVEL`, calls `loadReactNative(this)`, and dispatches `ApplicationLifecycleDispatcher.onApplicationCreate(this)`.
-  - Forwards configuration changes via `onConfigurationChanged(newConfig)`.
-- **`MainActivity`** (`class MainActivity : ReactActivity()`):
-  - Registers `SplashScreenManager.registerOnActivity(this)` in `onCreate`.
-  - Returns `"main"` from `getMainComponentName()`.
-  - Wraps `DefaultReactActivityDelegate(..., fabricEnabled)` in `ReactActivityDelegateWrapper` (`createReactActivityDelegate()`).
-  - Overrides `invokeDefaultOnBackPressed()` to move the root task to background on Android R (`API <= 30`) and older.
+| npm Script | Target Architecture | Hardware | Artifact Output | Typical Build Time |
+| :--- | :--- | :--- | :--- | :--- |
+| `npm run build:firetv` | `armeabi-v7a` | Fire TV Stick / Fire OS 7+ | `release-apks/iptv-firetv-armeabi-v7a-release.apk` | **3m 45s** |
+| `npm run build:tablet` | `arm64-v8a` | Android Tablets / 64-bit TV | `release-apks/iptv-tablet-arm64-v8a-release.apk` | **5m 08s** |
 
-### Metro Stubs & Reset Script
-- **`src/stubs/setup-env.js`**: Empty compatibility shim for `react-native/setup-env` required by `@expo/metro-runtime` with `react-native-tvos`.
-- **`src/stubs/unstable-internals.js`**: Re-exports `AssetSourceResolver` from `react-native/Libraries/Image/AssetSourceResolver`.
-- **`scripts/reset-project.js`**: Interactive CLI script (`moveDirectories`) to archive or remove `src` and `scripts` and scaffold a blank Expo Router `src/app/` template.
+---
+*Maintained under sole ownership of the Technical Supervisor & Principal Architect as a Strict Release Gate requirement.*
