@@ -186,9 +186,11 @@ If you previously ran a Gradle build on Windows, remove stale Windows-path cache
 docker run --rm --name iptv-builder \
   -v "$(pwd):/workspace" \
   -v "iptv_gradle_home:/opt/gradle-home" \
+  -e GRADLE_USER_HOME=/opt/gradle-home \
+  -e CMAKE_BUILD_PARALLEL_LEVEL=8 \
   -w /workspace/android \
   reactnativecommunity/react-native-android:latest \
-  sh -c "ln -s /opt/android/platforms/android-37.0 /opt/android/platforms/android-37 2>/dev/null || true; export EXPO_TV=1; chmod +x ./gradlew; ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64 --max-workers=2 --no-daemon --console=plain"
+  sh -c "ln -s /opt/android/platforms/android-37.0 /opt/android/platforms/android-37 2>/dev/null || true; export EXPO_TV=1; chmod +x ./gradlew; ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a --max-workers=8 --build-cache -x lint -x lintVitalRelease -x test --console=plain"
 ```
 
 The signed (debug-keystore) universal release APK is written to:
