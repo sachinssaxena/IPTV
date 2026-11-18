@@ -12,8 +12,10 @@
 
 ## Documentation
 
-- **[Technical Design Document](docs/TECHNICAL_DESIGN.md)** — Architecture, data flow, playback pipelines (`expo-video` Media3 vs. `hls.js` + `/api/proxy`), M3U parsing/deduplication, 10-foot D-pad UX, and Docker-based multi-ABI Android APK build architecture.
+- **[10-Foot D-Pad Remote Navigation User Manual](docs/DPAD_USER_MANUAL.md)** — Visual hardware anatomy and user manual for navigating IPTv with the Amazon Fire TV Alexa Voice Remote, Android TV remotes, and media transport keys.
+- **[Technical Design Document](docs/TECHNICAL_DESIGN.md)** — Architectural blueprint, data flow, playback pipelines (`expo-video` Media3 vs. `hls.js` + `/api/proxy`), M3U parsing/deduplication, Fabric focus mechanics, and single-ABI fast build pipelines.
 - **[Classes & Functions Reference](docs/CLASSES_AND_FUNCTIONS.md)** — Detailed reference for every TypeScript interface, Zustand store action, service method, React component, web CORS proxy function, and Android Kotlin entrypoint.
+- **[Changelog & Incident Accountability Log](docs/CHANGELOG.md)** — Chronological release history, defect post-mortems, root causes, and codified anti-regression engineering rules.
 
 ---
 
@@ -210,16 +212,41 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 ---
 
-## Controls & Shortcuts
+## Controls & Remote Navigation
 
-| Input | Action |
-| :--- | :--- |
-| **D-Pad Left / Right** (Browse Mode) | Move between Categories Drawer ↔ Channel List; **Right** from Channel List enters Fullscreen |
-| **OK / Center** on new channel | Preview channel in the video pane |
-| **OK / Center ×2** (active channel or double-press) | Toggle **Fullscreen** playback |
-| **D-Pad Left** / **Back** (Fullscreen) | Exit Fullscreen back to Channel List |
-| **D-Pad Right** / **OK** (Fullscreen, OSD hidden) | Show Fullscreen OSD (`☰ Channels`, `⚙️ Quality`, `🔊 Audio`, `💬 Subs`) |
-| **D-Pad Up / Down** (Fullscreen, OSD hidden) | Switch to Next / Previous channel |
-| **Long Press** on channel card | Toggle Favorite (`★`) |
-| **`M` key** (Web) | Toggle Mute / Unmute |
-| **Trash button** in Playlist Modal | First press arms confirmation (`Confirm?`), second press deletes playlist |
+IPTv is engineered from the ground up for the **Amazon Fire TV Alexa Voice Remote (3rd Gen)** and standard Android TV / Google TV remotes, alongside tablet touch and web keyboard controls.
+
+<div align="center">
+  <img src="docs/assets/firetv_remote.png" alt="Amazon Fire TV Alexa Voice Remote" width="200" />
+  <p><em>Official Living Room Target: Amazon Fire TV Alexa Voice Remote</em></p>
+</div>
+
+### Fire TV Remote Key Mappings
+
+| Remote Button | Physical Icon | Split-Screen Browse Mode | Fullscreen Playback Mode | Mini-Guide Overlay Active |
+|---|:---:|---|---|---|
+| **D-Pad Up / Down** | ▲ / ▼ | Navigate categories or channel list | **Zapping HUD:** Next / Previous channel (750ms debounced) | Navigate channel list inside Mini-Guide |
+| **D-Pad Left** | ◄ | Focus active category in Drawer | **Open Mini-Guide:** Slide out 320px translucent channel guide | *No action* (at left margin) |
+| **D-Pad Right** | ► | Categories ➔ Channels; Channels ➔ **Fullscreen** | Show On-Screen Display (OSD) controls | Dismiss Mini-Guide back to Fullscreen |
+| **Center / OK** | ⦿ | Tune channel; Double-press toggles **Fullscreen** | Single-press: Show OSD<br>Double-press: Exit to Split View | Tune channel, auto-dismiss Mini-Guide, and surface OSD banner |
+| **Back Button** | ↩ | Move focus left / Clear search filter | Exit Fullscreen back to Split View | Dismiss Mini-Guide back to Fullscreen |
+| **Menu Button** | ☰ | Open Fullscreen Video | Toggle Fullscreen Mini-Guide | Close Mini-Guide |
+| **Play / Pause** | ⏯ | Toggle Play / Pause on active stream | Toggle Play / Pause with 1.5s HUD indicator | Toggle Play / Pause |
+| **Rewind (REW)** | ⏪ | Page Up (skip -10 channels) | Quick Leap Backward (-10 channels) | Page Up inside Mini-Guide |
+| **Fast-Forward (FFWD)** | ⏩ | Page Down (skip +10 channels) | Quick Leap Forward (+10 channels) | Page Down inside Mini-Guide |
+| **Live TV / Guide** | 📺 | *No action* | Open Fullscreen Mini-Guide | Close Mini-Guide |
+| **0 – 9 (Smart TV Only)** | `0`–`9` | Direct numeric jump | Direct numeric HUD buffer (`[Ch X]`) | Direct numeric jump |
+
+### Touch (Tablet) & Web Keyboard Controls
+
+| Platform | Gesture / Key | Action |
+|---|---|---|
+| **Tablet Touch** | **Single Tap** (Video) | Toggle On-Screen Display (OSD) controls |
+| **Tablet Touch** | **Double Tap** (Video) | Toggle Fullscreen / Split View |
+| **Tablet Touch** | **Tap Outside** | Dismiss OSD overlay or Mini-Guide |
+| **Web Browser** | **Arrow Keys** (◄ ► ▲ ▼) | Mirror D-pad navigation |
+| **Web Browser** | **Enter / Space** | Select / OK |
+| **Web Browser** | **Escape / Backspace** | Back / Dismiss overlay |
+| **Web Browser** | **`M` Key** | Toggle Mute / Unmute (bypasses browser autoplay restrictions) |
+
+> For an in-depth visual guide and living-room ergonomics, consult the **[10-Foot D-Pad Remote Navigation User Manual](docs/DPAD_USER_MANUAL.md)**.

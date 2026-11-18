@@ -1,35 +1,35 @@
 # IPTv — 10-Foot D-Pad Remote Navigation User Manual
 
-Welcome to the **IPTv** remote control reference manual. This guide explains how to navigate and control the application using the standard **Amazon Fire TV Alexa Voice Remote**, Android TV / Google TV remotes, and third-party controllers.
+Welcome to the **IPTv** remote control reference manual. This guide explains how to navigate and control the application using the physical **Amazon Fire TV Alexa Voice Remote** (3rd Generation / Fire TV Stick 4K / Lite / Max), Android TV / Google TV remotes, and third-party controllers.
 
-```
-       ┌────────────────────────┐
-       │   Amazon Fire TV Remote│
-       │   (Alexa Voice Remote) │
-       │                        │
-       │          (🎤)          │
-       │                        │
-       │       ┌─────────┐      │
-       │       │    ▲    │      │
-       │   ┌───┼─────────┼───┐  │
-       │   │ ◄ │  SELECT │ ► │  │
-       │   └───┼─────────┼───┘  │
-       │       │    ▼    │      │
-       │       └─────────┘      │
-       │                        │
-       │   [BACK]   (⌂)   [MENU]│
-       │                        │
-       │   [REW]   [PLAY] [FFWD]│
-       │    (⏪)    (⏯)    (⏩) │
-       │                        │
-       │   [APP1] [APP2] [APP3] │
-       └────────────────────────┘
-```
+<div align="center">
+  <img src="assets/firetv_remote.png" alt="Amazon Fire TV Alexa Voice Remote" width="220" />
+  <p><em>Standard Amazon Fire TV Alexa Voice Remote (3rd Gen) — Official Physical Target</em></p>
+</div>
+
+### Remote Hardware Anatomy & Key Code Mapping
+
+| # | Button Label | Hardware Icon | Android Keycode | Primary IPTv Function |
+|---|---|:---:|---|---|
+| **1** | **Power** | ⏻ | `26` (`KEYCODE_POWER`) | System Sleep / Standby |
+| **2** | **Alexa Voice** | 🎙 (Blue) | `Voice Assistant` | Alexa Voice Search (OS level) |
+| **3** | **D-Pad Directional Ring** | ▲ ▼ ◄ ► | `19` / `20` / `21` / `22` | Spatial Navigation (Up, Down, Left, Right) |
+| **4** | **Center / Select / OK** | ⦿ (Inner Disc) | `23` (`DPAD_CENTER`) | Tune Channel / Double-Press Fullscreen Toggle / OSD |
+| **5** | **Back** | ↩ | `4` (`KEYCODE_BACK`) | Unwind Layer (Mini-Guide ➔ Fullscreen ➔ Split View) |
+| **6** | **Home** | ⌂ | `3` (`KEYCODE_HOME`) | Return to Fire OS Home Launcher |
+| **7** | **Menu** | ☰ (3 lines) | `82` (`KEYCODE_MENU`) | Toggle Fullscreen Mini-Guide / Action Menu |
+| **8** | **Rewind** | ⏪ | `89` (`MEDIA_REWIND`) | **Quick Leap Backward:** Skip -10 channels in lists |
+| **9** | **Play / Pause** | ⏯ | `85` (`MEDIA_PLAY_PAUSE`) | Toggle Video Play / Pause with 1.5s HUD indicator |
+| **10** | **Fast Forward** | ⏩ | `90` (`MEDIA_FAST_FORWARD`) | **Quick Leap Forward:** Skip +10 channels in lists |
+| **11** | **Mute** | 🔇 | `164` (`VOLUME_MUTE`) | Hardware TV Mute Toggle |
+| **12** | **Volume Rocker** | `+ / -` | `24` / `25` (`VOLUME_UP/DOWN`) | Hardware TV Master Volume |
+| **13** | **Live TV / Guide** | 📺 | `170` (`KEYCODE_TV`) / `172` | Direct shortcut to TV Channel Guide / Mini-Guide |
+| **14** | **App Presets** | Prime, Netflix, Apps, Music | Dedicated OS Launchers | External OS application switching |
 
 > [!NOTE]
 > **Living Room Remote Baseline:**
 > Standard Amazon Fire TV Stick remotes and Chromecast with Google TV remotes **do not have physical 0–9 numeric keypads**. 
-> All primary navigation in IPTv is engineered strictly around the 7 core physical controls: **D-Pad (Up, Down, Left, Right, Select)**, **Back**, **Menu**, and **Media Transport (Play/Pause, Rewind, Fast-Forward)**. Hardware numeric keys (0–9) are retained purely as a passive secondary fallback for full-sized Smart TV remotes (Sony Bravia, TCL, Philips).
+> All primary navigation in IPTv is engineered strictly around the core physical controls: **D-Pad (Up, Down, Left, Right, Select)**, **Back**, **Menu**, and **Media Transport (Play/Pause, Rewind, Fast-Forward)**. Hardware numeric keys (0–9) are retained purely as a passive secondary fallback for full-sized Smart TV remotes (Sony Bravia, TCL, Philips).
 
 ---
 

@@ -4,6 +4,15 @@ All notable changes, architectural pivots, bug fixes, and post-mortem incident a
 
 ---
 
+## [1.2.1] — 2026-11-19
+
+### Added
+- **Official Hardware Remote Visual Reference (`firetv_remote.png`):** Added high-resolution asset (`docs/assets/firetv_remote.png` and `assets/images/firetv_remote.png`) depicting the standard Amazon Fire TV Alexa Voice Remote (3rd Gen).
+- **Physical Remote Button Mapping & Visual Anatomy:** Integrated complete visual diagrams and key mapping tables across `docs/DPAD_USER_MANUAL.md`, `docs/TECHNICAL_DESIGN.md`, and `README.md`.
+- **README Modernization:** Updated outdated controls table in `README.md` to reflect living room navigation standards (Mini-Guide on D-Pad Left, Zapping HUD on Up/Down, Media keys for Play/Pause and Quick Leaping).
+
+---
+
 ## [1.2.0] — 2026-11-18
 
 ### Added
