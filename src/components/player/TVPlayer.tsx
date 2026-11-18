@@ -47,6 +47,11 @@ export function TVPlayer({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const activeChannelRef = useRef(activeChannel);
+  useEffect(() => {
+    activeChannelRef.current = activeChannel;
+  }, [activeChannel]);
+
   const clearRecoveryTimers = useCallback(() => {
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
@@ -122,13 +127,14 @@ export function TVPlayer({
         // Reset stall watchdog
         if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
         stallTimerRef.current = setTimeout(() => {
-          if (retryCountRef.current < MAX_AUTO_RETRIES && activeChannel?.url) {
-            console.log('Stream buffer stall detected, soft reloading...');
+          const currentTarget = activeChannelRef.current;
+          if (retryCountRef.current < MAX_AUTO_RETRIES && currentTarget?.url) {
+            console.log('Stream buffer stall detected, soft reloading:', currentTarget.name);
             retryCountRef.current += 1;
             const attempt = retryCountRef.current;
             setReconnectingState({ isReconnecting: true, attempt, max: MAX_AUTO_RETRIES });
             try {
-              p.replace(activeChannel.url);
+              p.replace(currentTarget.url);
               p.play();
             } catch (e) {
               console.warn('Stall recovery error:', e);
@@ -149,7 +155,8 @@ export function TVPlayer({
         setCurrentSubtitle(p.subtitleTrack);
         setCurrentVideo(p.videoTrack);
       } else if (payload.status === 'error') {
-        if (retryCountRef.current < MAX_AUTO_RETRIES && activeChannel?.url) {
+        const currentTarget = activeChannelRef.current;
+        if (retryCountRef.current < MAX_AUTO_RETRIES && currentTarget?.url) {
           retryCountRef.current += 1;
           const attempt = retryCountRef.current;
           const backoffDelay = RETRY_BACKOFF_BASE_MS * attempt;
@@ -160,8 +167,10 @@ export function TVPlayer({
           if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
           retryTimerRef.current = setTimeout(() => {
             try {
-              if (activeChannel?.url) {
-                p.replace(activeChannel.url);
+              const retryTarget = activeChannelRef.current;
+              if (retryTarget?.url) {
+                console.log('Auto-retrying stream:', retryTarget.name, 'attempt', attempt);
+                p.replace(retryTarget.url);
                 p.play();
               }
             } catch (e) {
@@ -326,8 +335,9 @@ export function TVPlayer({
                   setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
                   setHasError(false);
                   setIsBuffering(true);
-                  if (activeChannel?.url) {
-                    player.replace(activeChannel.url);
+                  const currentTarget = activeChannelRef.current || activeChannel;
+                  if (currentTarget?.url) {
+                    player.replace(currentTarget.url);
                     player.play();
                   }
                 }}
