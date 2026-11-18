@@ -17,14 +17,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   return (
-    <TVFocusGuideView
-      autoFocus
-      trapFocusUp
-      trapFocusDown
-      trapFocusLeft
-      onFocusEnter={onFocusPanel}
-      style={styles.container}
-    >
+    <View onFocus={onFocusPanel} style={styles.container}>
       {/* Compact App Branding & Active Playlist Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
@@ -105,13 +98,17 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
           );
         }}
       />
-    </TVFocusGuideView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    width: 150,
+    width: 160,
+    minWidth: 160,
+    maxWidth: 160,
+    flexShrink: 0,
+    alignSelf: 'stretch',
     height: '100%',
     maxHeight: '100%',
     backgroundColor: '#0A0F1D',

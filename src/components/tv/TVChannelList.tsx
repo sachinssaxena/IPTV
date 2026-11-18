@@ -146,14 +146,7 @@ export function TVChannelList({
     : undefined;
 
   return (
-    <TVFocusGuideView
-      autoFocus
-      trapFocusUp
-      trapFocusDown
-      trapFocusRight
-      onFocusEnter={onFocusPanel}
-      style={styles.container}
-    >
+    <View onFocus={onFocusPanel} style={styles.container}>
       {/* Compact Header */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -222,13 +215,17 @@ export function TVChannelList({
           {...tvScrollProps}
         />
       )}
-    </TVFocusGuideView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    width: 260,
+    width: 290,
+    minWidth: 290,
+    maxWidth: 290,
+    flexShrink: 0,
+    alignSelf: 'stretch',
     height: '100%',
     maxHeight: '100%',
     backgroundColor: '#0F172A',

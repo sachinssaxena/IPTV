@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, Pressable, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { Channel } from '@/types/iptv';
 
-export const CHANNEL_CARD_HEIGHT = 44;
+export const CHANNEL_CARD_HEIGHT = 50;
 export const CHANNEL_CARD_MARGIN = 4;
 export const CHANNEL_ITEM_STRIDE = CHANNEL_CARD_HEIGHT + CHANNEL_CARD_MARGIN;
 
@@ -110,19 +110,19 @@ const styles = StyleSheet.create({
     borderColor: '#38BDF8',
   },
   numberContainer: {
-    width: 24,
+    width: 26,
     alignItems: 'center',
     marginRight: 6,
   },
   numberText: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   logoContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 36,
+    height: 36,
+    borderRadius: 8,
     backgroundColor: '#0F172A',
     justifyContent: 'center',
     alignItems: 'center',
@@ -130,19 +130,20 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   logo: {
-    width: 24,
-    height: 24,
+    width: 32,
+    height: 32,
   },
   fallbackLogo: {
-    width: 28,
-    height: 28,
+    width: 36,
+    height: 36,
+    borderRadius: 8,
     backgroundColor: '#1E293B',
     justifyContent: 'center',
     alignItems: 'center',
   },
   fallbackText: {
     color: '#94A3B8',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   infoContainer: {
@@ -153,12 +154,12 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 13,
     fontWeight: '600',
-    lineHeight: 16,
+    lineHeight: 17,
   },
   group: {
     color: '#94A3B8',
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 14,
   },
   badgeRow: {
     flexDirection: 'row',
