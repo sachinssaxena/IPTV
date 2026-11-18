@@ -262,6 +262,8 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
             if (!isOSDVisible || (pill === 'channels' && Date.now() - since > 200)) {
               setShowMiniGuide(true);
             }
+          } else {
+            focusedPanelRef.current = 'drawer';
           }
           return;
 
