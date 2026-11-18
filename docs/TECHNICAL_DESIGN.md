@@ -262,19 +262,23 @@ The build pipeline separates compilation into two single-ABI pipelines:
 
 ## 8. Hardware Remote Control & Key Mapping
 
+> [!NOTE]
+> **Remote Baseline:** Primary 10-foot interaction is engineered strictly for the standard **Amazon Fire TV Alexa Voice Remote** (D-Pad, Select, Back, Menu, Play/Pause, Rewind, Fast-Forward). Hardware numeric keys (0–9) are maintained as a passive secondary fallback for full-sized Smart TV remotes.
+
 | Input Event | Android Keycode | Scope | Action |
 |---|---|---|---|
 | **D-pad Left** | 21 (`DPAD_LEFT`) | Fullscreen (OSD hidden) | Opens Fullscreen Mini-Guide |
 | **D-pad Left** | 21 (`DPAD_LEFT`) | Channel List | Focuses active category via `focusActiveCategory()` |
 | **D-pad Right** | 22 (`DPAD_RIGHT`) | Channel List | Enters Fullscreen Playback |
-| **D-pad Right** | 22 (`DPAD_RIGHT`) | Mini-Guide Open | Dismisses Mini-Guide |
+| **D-pad Right** | 22 (`DPAD_RIGHT`) | Mini-Guide Open | Dismisses Mini-Guide back to Fullscreen |
 | **D-pad Up / Down** | 19 / 20 (`DPAD_UP/DOWN`) | Fullscreen | Triggers 750ms debounced Zapping HUD |
 | **Center / OK** | 23 (`DPAD_CENTER`) | Active Channel Card | Double-press toggles Fullscreen |
 | **Center / OK** | 23 (`DPAD_CENTER`) | Fullscreen | Single-press shows OSD; double-press exits Fullscreen |
 | **Back Button** | 4 (`BACK`) | Any | Evaluates priority dismissal stack |
 | **Menu Button** | 82 (`MENU`) | Fullscreen | Toggles Fullscreen Mini-Guide |
-| **0 – 9 Keys** | 7 – 16 (`0`–`9`) | Fullscreen | Direct numeric channel buffer (`[Ch X]`) |
 | **Play / Pause** | 85 (`MEDIA_PLAY_PAUSE`) | Fullscreen | Toggles playback with 1.5s HUD indicator |
+| **Rewind / FFWD** | 89 / 90 (`MEDIA_REWIND/FAST_FORWARD`) | Lists / Mini-Guide | Page Leap (skip 10 channels) |
+| **0 – 9 Keys (Fallback)** | 7 – 16 (`0`–`9`) | Fullscreen | Direct numeric channel buffer (`[Ch X]`) for Smart TV remotes |
 
 ---
 
