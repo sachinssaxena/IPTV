@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, Pressable, BackHandler, Platform, Image, useWindowDimensions } from 'react-native';
 import { TVDrawer, TVDrawerRef } from '@/components/tv/TVDrawer';
-import { TVChannelList } from '@/components/tv/TVChannelList';
-import { TVPlayer } from '@/components/player/TVPlayer';
-import { TVMiniGuide } from '@/components/tv/TVMiniGuide';
+import { TVChannelList, TVChannelListRef } from '@/components/tv/TVChannelList';
+import { TVPlayer, TVPlayerRef } from '@/components/player/TVPlayer';
+import { TVMiniGuide, TVMiniGuideRef } from '@/components/tv/TVMiniGuide';
 import { PlaylistModal } from '@/components/tv/PlaylistModal';
 import { SearchModal } from '@/components/tv/SearchModal';
 import { usePlaylistStore } from '@/stores/playlistStore';
@@ -38,9 +38,9 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   const [isOSDVisible, setIsOSDVisible] = useState(false);
 
   // Debounced Zapping State
-  const [zappingTarget, setZappingTarget] = useState<{ channel: Channel; index: number } | null>(null);
+  const [zappingTarget, setZappingTarget] = useState<{ channel: Channel; index: number; stepBadge?: string | null } | null>(null);
   const zappingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const zappingTargetRef = useRef<{ channel: Channel; index: number } | null>(null);
+  const zappingTargetRef = useRef<{ channel: Channel; index: number; stepBadge?: string | null } | null>(null);
 
   // Direct Number Input State
   const [numberEntry, setNumberEntry] = useState<string>('');
@@ -48,6 +48,9 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   const numberBufferRef = useRef<string>('');
 
   const drawerRef = useRef<TVDrawerRef>(null);
+  const channelListRef = useRef<TVChannelListRef>(null);
+  const playerRef = useRef<TVPlayerRef>(null);
+  const miniGuideRef = useRef<TVMiniGuideRef>(null);
   const focusedPanelRef = useRef<FocusedPanel>('channels');
   const lastChannelsFocusTimeRef = useRef<number>(0);
   const focusedOSDPillRef = useRef<{ pill: OSDPill; since: number }>({ pill: null, since: 0 });
@@ -99,7 +102,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   }, []);
 
   const stepZapping = useCallback(
-    (direction: 'next' | 'prev') => {
+    (direction: 'next' | 'prev', stepCount: number = 1) => {
       const channels = getFilteredChannels();
       if (channels.length === 0) return;
 
@@ -113,14 +116,27 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
       }
 
       let nextIndex: number;
-      if (direction === 'next') {
-        nextIndex = currentIndex === -1 || currentIndex >= channels.length - 1 ? 0 : currentIndex + 1;
+      if (stepCount === 1) {
+        if (direction === 'next') {
+          nextIndex = currentIndex === -1 || currentIndex >= channels.length - 1 ? 0 : currentIndex + 1;
+        } else {
+          nextIndex = currentIndex <= 0 ? channels.length - 1 : currentIndex - 1;
+        }
       } else {
-        nextIndex = currentIndex <= 0 ? channels.length - 1 : currentIndex - 1;
+        // Page Leap (±10 channels): clamp strictly to [0, channels.length - 1] without wrapping
+        if (direction === 'next') {
+          nextIndex = Math.min(channels.length - 1, (currentIndex === -1 ? 0 : currentIndex) + stepCount);
+        } else {
+          nextIndex = Math.max(0, (currentIndex === -1 ? 0 : currentIndex) - stepCount);
+        }
       }
 
       const nextChannel = channels[nextIndex];
-      const target = { channel: nextChannel, index: nextIndex };
+      const target = {
+        channel: nextChannel,
+        index: nextIndex,
+        stepBadge: stepCount > 1 ? (direction === 'next' ? `+${stepCount}` : `-${stepCount}`) : null,
+      };
       zappingTargetRef.current = target;
       setZappingTarget(target);
 
@@ -238,6 +254,43 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
       }
       if (numDigit !== null) {
         handleNumberInput(numDigit);
+        return;
+      }
+
+      // Handle Fire TV Remote Hardware Media Keys (Play/Pause: 85, 126, 127)
+      if (
+        evt.eventType === 'playPause' ||
+        rawEvent.keyCode === 85 ||
+        rawEvent.keyCode === 126 ||
+        rawEvent.keyCode === 127
+      ) {
+        if (rawEvent.keyCode === 126) {
+          playerRef.current?.triggerPlayPause('play');
+        } else if (rawEvent.keyCode === 127) {
+          playerRef.current?.triggerPlayPause('pause');
+        } else {
+          playerRef.current?.triggerPlayPause();
+        }
+        return;
+      }
+
+      // Handle Fire TV Remote Hardware Media Keys (Rewind: 89 / Fast-Forward: 90) -> Page Leap (±10 channels)
+      if (
+        evt.eventType === 'rewind' ||
+        rawEvent.keyCode === 89 ||
+        evt.eventType === 'fastForward' ||
+        rawEvent.keyCode === 90
+      ) {
+        const isFwd = evt.eventType === 'fastForward' || rawEvent.keyCode === 90;
+        if (isFullscreen) {
+          if (showMiniGuide) {
+            miniGuideRef.current?.pageLeap(isFwd ? 'forward' : 'backward', 10);
+          } else {
+            stepZapping(isFwd ? 'next' : 'prev', 10);
+          }
+        } else {
+          channelListRef.current?.pageLeap(isFwd ? 'forward' : 'backward', 10);
+        }
         return;
       }
 
@@ -398,6 +451,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
       {/* Channel List */}
       {!isFullscreen && (
         <TVChannelList
+          ref={channelListRef}
           preferInitialFocus
           onEnterFullscreen={enterFullscreen}
           onOpenSearch={() => setShowSearchModal(true)}
@@ -425,6 +479,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
         )}
 
         <TVPlayer
+          ref={playerRef}
           isFullscreen={isFullscreen}
           onEnterFullscreen={enterFullscreen}
           onExitFullscreen={exitFullscreen}
@@ -437,6 +492,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
         {/* Fullscreen Translucent Mini-Guide */}
         {isFullscreen && (
           <TVMiniGuide
+            ref={miniGuideRef}
             visible={showMiniGuide}
             onClose={() => setShowMiniGuide(false)}
             onSelectChannel={(channel) => {
@@ -452,7 +508,9 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
           <View style={styles.zappingOverlay} pointerEvents="none">
             <View style={styles.zappingCard}>
               <View style={styles.zappingDirectionRow}>
-                <Text style={styles.zappingDirectionText}>▲▼ Zapping</Text>
+                <Text style={styles.zappingDirectionText}>
+                  {zappingTarget.stepBadge ? `⏩ Leap (${zappingTarget.stepBadge})` : '▲▼ Zapping'}
+                </Text>
                 <Text style={styles.zappingTimerPill}>Switching...</Text>
               </View>
               <View style={styles.zappingBodyRow}>

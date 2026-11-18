@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import {
   StyleSheet,
   View,
@@ -10,10 +10,16 @@ import {
   useWindowDimensions,
   Dimensions,
 } from 'react-native';
+// @ts-ignore
+import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
 import { Channel } from '@/types/iptv';
 import { usePlaylistStore } from '@/stores/playlistStore';
 
-interface TVMiniGuideProps {
+export interface TVMiniGuideRef {
+  pageLeap: (direction: 'forward' | 'backward', step?: number) => void;
+}
+
+export interface TVMiniGuideProps {
   visible: boolean;
   onClose: () => void;
   onSelectChannel: (channel: Channel) => void;
@@ -23,7 +29,10 @@ const ITEM_HEIGHT = 48;
 const ITEM_MARGIN = 4;
 const ITEM_STRIDE = ITEM_HEIGHT + ITEM_MARGIN;
 
-export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuideProps) {
+export const TVMiniGuide = forwardRef<TVMiniGuideRef, TVMiniGuideProps>(function TVMiniGuide(
+  { visible, onClose, onSelectChannel }: TVMiniGuideProps,
+  ref
+) {
   const { height: windowHeight } = useWindowDimensions();
   const effectiveHeight =
     windowHeight && windowHeight > 200
@@ -35,6 +44,8 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
 
   const channels = getFilteredChannels();
   const flatListRef = useRef<FlatList<Channel>>(null);
+  const itemRefs = useRef<Record<number, any>>({});
+  const currentFocusedIndexRef = useRef<number>(0);
 
   const activeIndex = channels.findIndex(
     (c) => c.id === activeChannel?.id || (Boolean(c.url) && c.url === activeChannel?.url)
@@ -43,6 +54,7 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
   // Auto-scroll to active channel when mini-guide opens
   useEffect(() => {
     if (visible && activeIndex >= 0 && flatListRef.current) {
+      currentFocusedIndexRef.current = activeIndex;
       const timer = setTimeout(() => {
         flatListRef.current?.scrollToIndex({
           index: activeIndex,
@@ -53,6 +65,41 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
       return () => clearTimeout(timer);
     }
   }, [visible, activeIndex]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      pageLeap: (direction: 'forward' | 'backward', step: number = 10) => {
+        if (channels.length === 0) return;
+        const currentIdx = currentFocusedIndexRef.current >= 0 ? currentFocusedIndexRef.current : 0;
+        let targetIdx = direction === 'forward' ? currentIdx + step : currentIdx - step;
+        if (targetIdx < 0) targetIdx = 0;
+        if (targetIdx >= channels.length) targetIdx = channels.length - 1;
+
+        currentFocusedIndexRef.current = targetIdx;
+
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: targetIdx,
+            animated: true,
+            viewPosition: 0.3,
+          });
+        } catch {
+          // ignore unmeasured layout
+        }
+
+        const targetNode = itemRefs.current[targetIdx];
+        if (targetNode) {
+          try {
+            Commands.requestTVFocus(targetNode);
+          } catch (e) {
+            console.warn('TVMiniGuide requestTVFocus error:', e);
+          }
+        }
+      },
+    }),
+    [channels.length]
+  );
 
   const keyExtractor = useCallback(
     (item: Channel, index: number) => `miniguide-${item?.id || index}-${index}`,
@@ -77,12 +124,22 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
 
       return (
         <Pressable
+          ref={(node) => {
+            if (node) {
+              itemRefs.current[index] = node;
+            } else {
+              delete itemRefs.current[index];
+            }
+          }}
           hasTVPreferredFocus={visible && isInitialFocus}
           style={({ focused }) => [
             styles.channelRow,
             isActive && styles.channelRowActive,
             focused && styles.channelRowFocused,
           ]}
+          onFocus={() => {
+            currentFocusedIndexRef.current = index;
+          }}
           onPress={() => onSelectChannel(item)}
         >
           <Text style={[styles.channelNumber, isActive && styles.channelNumberActive]}>
@@ -171,7 +228,7 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

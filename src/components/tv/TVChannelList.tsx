@@ -1,22 +1,31 @@
-import React, { useCallback, useMemo, useRef, useEffect } from 'react';
+import React, { useCallback, useMemo, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
+// @ts-ignore
+import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
 import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 import { TVChannelCard, CHANNEL_ITEM_STRIDE } from '@/components/tv/TVChannelCard';
 import { Channel } from '@/types/iptv';
 
-interface TVChannelListProps {
+export interface TVChannelListRef {
+  pageLeap: (direction: 'forward' | 'backward', step?: number) => void;
+}
+
+export interface TVChannelListProps {
   onEnterFullscreen?: () => void;
   onOpenSearch?: () => void;
   onFocusPanel?: () => void;
   preferInitialFocus?: boolean;
 }
 
-export function TVChannelList({
-  onEnterFullscreen,
-  onOpenSearch,
-  onFocusPanel,
-  preferInitialFocus = true,
-}: TVChannelListProps) {
+export const TVChannelList = forwardRef<TVChannelListRef, TVChannelListProps>(function TVChannelList(
+  {
+    onEnterFullscreen,
+    onOpenSearch,
+    onFocusPanel,
+    preferInitialFocus = true,
+  }: TVChannelListProps,
+  ref
+) {
   const { height: windowHeight } = useWindowDimensions();
   const screenHeight = Dimensions.get('window').height;
   const effectiveHeight = windowHeight && windowHeight > 200 ? windowHeight : (screenHeight > 200 ? screenHeight : 720);
@@ -31,6 +40,8 @@ export function TVChannelList({
   const setSearchQuery = usePlaylistStore((state) => state.setSearchQuery);
 
   const flatListRef = useRef<FlatList<Channel> | null>(null);
+  const itemRefs = useRef<Record<number, any>>({});
+  const currentFocusedIndexRef = useRef<number>(0);
 
   const favoriteSet = useMemo(() => new Set(favorites || []), [favorites]);
 
@@ -105,6 +116,41 @@ export function TVChannelList({
     [activeChannel?.id, onEnterFullscreen, selectChannel]
   );
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      pageLeap: (direction: 'forward' | 'backward', step: number = 10) => {
+        if (filteredChannels.length === 0) return;
+        const currentIdx = currentFocusedIndexRef.current >= 0 ? currentFocusedIndexRef.current : 0;
+        let targetIdx = direction === 'forward' ? currentIdx + step : currentIdx - step;
+        if (targetIdx < 0) targetIdx = 0;
+        if (targetIdx >= filteredChannels.length) targetIdx = filteredChannels.length - 1;
+
+        currentFocusedIndexRef.current = targetIdx;
+
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: targetIdx,
+            animated: true,
+            viewPosition: 0.3,
+          });
+        } catch {
+          // ignore unmeasured layout fallback
+        }
+
+        const targetNode = itemRefs.current[targetIdx];
+        if (targetNode) {
+          try {
+            Commands.requestTVFocus(targetNode);
+          } catch (e) {
+            console.warn('TVChannelList requestTVFocus error:', e);
+          }
+        }
+      },
+    }),
+    [filteredChannels.length]
+  );
+
   const keyExtractor = useCallback((item: Channel, index: number) => `${item?.id || 'channel'}-${index}`, []);
 
   const getItemLayout = useCallback(
@@ -125,6 +171,13 @@ export function TVChannelList({
 
       return (
         <TVChannelCard
+          cardRef={(instance) => {
+            if (instance) {
+              itemRefs.current[index] = instance;
+            } else {
+              delete itemRefs.current[index];
+            }
+          }}
           channel={item}
           index={index}
           isActive={isActive}
@@ -132,7 +185,10 @@ export function TVChannelList({
           hasTVPreferredFocus={shouldPreferFocus}
           onSelect={handleSelectChannel}
           onToggleFavorite={toggleFavorite}
-          onFocus={onFocusPanel}
+          onFocus={() => {
+            currentFocusedIndexRef.current = index;
+            onFocusPanel?.();
+          }}
         />
       );
     },
@@ -212,7 +268,7 @@ export function TVChannelList({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

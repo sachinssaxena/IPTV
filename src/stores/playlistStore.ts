@@ -105,7 +105,12 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
 
       // Determine initial channel to play
       const lastChannelId = await StorageService.getLastChannelId();
-      const initialChannel = channels.find((c) => c.id === lastChannelId) || channels[0];
+      const initialChannel =
+        channels.find(
+          (c) =>
+            (lastChannelId && c.id === lastChannelId) ||
+            (lastChannelId && c.url === lastChannelId)
+        ) || channels[0];
 
       // Update stored active playlist
       await StorageService.setActivePlaylistId(playlist.id);
@@ -208,9 +213,10 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
 
   selectChannel: (channel: Channel) => {
     set((state) => {
-      const recents = [channel.id, ...state.recents.filter((id) => id !== channel.id)].slice(0, 20);
+      const channelIdentifier = channel.id || channel.url;
+      const recents = [channelIdentifier, ...state.recents.filter((id) => id !== channelIdentifier)].slice(0, 20);
       StorageService.saveRecents(recents);
-      StorageService.setLastChannelId(channel.id);
+      StorageService.setLastChannelId(channelIdentifier);
       return { activeChannel: channel, recents };
     });
   },
@@ -220,9 +226,20 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
     const current = get().activeChannel;
     if (!current || channels.length === 0) return;
 
-    const currentIndex = channels.findIndex((c) => c.id === current.id);
+    let currentIndex = channels.findIndex(
+      (c) => (current.id && c.id === current.id) || (Boolean(current.url) && c.url === current.url)
+    );
     if (currentIndex === -1) {
-      get().selectChannel(channels[0]);
+      const allChannels = get().channels;
+      currentIndex = allChannels.findIndex(
+        (c) => (current.id && c.id === current.id) || (Boolean(current.url) && c.url === current.url)
+      );
+      if (currentIndex !== -1) {
+        let nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1;
+        if (nextIndex >= allChannels.length) nextIndex = 0;
+        if (nextIndex < 0) nextIndex = allChannels.length - 1;
+        get().selectChannel(allChannels[nextIndex]);
+      }
       return;
     }
 

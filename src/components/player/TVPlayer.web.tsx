@@ -1,10 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Pressable } from 'react-native';
 import Hls from 'hls.js';
 import { AudioTrack, SubtitleTrack, VideoTrack } from 'expo-video';
 import { usePlaylistStore } from '@/stores/playlistStore';
 import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
 import { QualitySelectorModal, QualityOption } from '@/components/player/QualitySelectorModal';
+
+export interface TVPlayerRef {
+  triggerPlayPause: (action?: 'play' | 'pause' | 'toggle') => void;
+  isPlaying: () => boolean;
+}
 
 interface TVPlayerProps {
   isFullscreen?: boolean;
@@ -35,19 +40,41 @@ class ProxyLoader extends Hls.DefaultConfig.loader {
   }
 }
 
-export function TVPlayer({
-  isFullscreen = false,
-  onEnterFullscreen: _onEnterFullscreen,
-  onExitFullscreen: _onExitFullscreen,
-  onModalVisibilityChange,
-  onOSDVisibilityChange,
-  osdTriggerRef,
-}: TVPlayerProps) {
+export const TVPlayer = forwardRef<TVPlayerRef, TVPlayerProps>(function TVPlayer(
+  {
+    isFullscreen = false,
+    onEnterFullscreen: _onEnterFullscreen,
+    onExitFullscreen: _onExitFullscreen,
+    onModalVisibilityChange,
+    onOSDVisibilityChange,
+    osdTriggerRef,
+  }: TVPlayerProps,
+  ref
+) {
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      triggerPlayPause: (action?: 'play' | 'pause' | 'toggle') => {
+        const video = videoRef.current;
+        if (!video) return;
+        const shouldPause =
+          action === 'pause' ? true : action === 'play' ? false : !video.paused;
+        if (shouldPause) {
+          video.pause();
+        } else {
+          video.play().catch(() => {});
+        }
+      },
+      isPlaying: () => !videoRef.current?.paused,
+    }),
+    []
+  );
 
   const [isBuffering, setIsBuffering] = useState(true);
   const [hasError, setHasError] = useState(false);
@@ -618,7 +645,7 @@ export function TVPlayer({
       />
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {

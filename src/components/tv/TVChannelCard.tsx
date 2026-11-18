@@ -16,6 +16,7 @@ interface TVChannelCardProps {
   onSelect: (channel: Channel) => void;
   onToggleFavorite: (channel: Channel) => void;
   onFocus?: () => void;
+  cardRef?: (instance: any) => void;
 }
 
 export const TVChannelCard = React.memo(function TVChannelCard({
@@ -27,9 +28,11 @@ export const TVChannelCard = React.memo(function TVChannelCard({
   onSelect,
   onToggleFavorite,
   onFocus,
+  cardRef,
 }: TVChannelCardProps) {
   return (
     <Pressable
+      ref={cardRef}
       onFocus={onFocus}
       hasTVPreferredFocus={hasTVPreferredFocus}
       style={({ focused }) => [

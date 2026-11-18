@@ -1,10 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, Pressable, Platform } from 'react-native';
 import { useVideoPlayer, VideoView, AudioTrack, SubtitleTrack, VideoTrack } from 'expo-video';
 import { usePlaylistStore } from '@/stores/playlistStore';
 import { TrackSelectorModal } from '@/components/player/TrackSelectorModal';
 import { QualitySelectorModal, QualityOption } from '@/components/player/QualitySelectorModal';
 import { TVFocusGuideView } from '@/utils/tv';
+
+export interface TVPlayerRef {
+  triggerPlayPause: (action?: 'play' | 'pause' | 'toggle') => void;
+  isPlaying: () => boolean;
+}
 
 interface TVPlayerProps {
   isFullscreen?: boolean;
@@ -20,15 +25,18 @@ const MAX_AUTO_RETRIES = 3;
 const RETRY_BACKOFF_BASE_MS = 1500;
 const STALL_WATCHDOG_TIMEOUT_MS = 12000;
 
-export function TVPlayer({
-  isFullscreen = false,
-  onEnterFullscreen,
-  onExitFullscreen,
-  onModalVisibilityChange,
-  onOSDVisibilityChange,
-  onOSDPillFocus,
-  osdTriggerRef,
-}: TVPlayerProps) {
+export const TVPlayer = forwardRef<TVPlayerRef, TVPlayerProps>(function TVPlayer(
+  {
+    isFullscreen = false,
+    onEnterFullscreen,
+    onExitFullscreen,
+    onModalVisibilityChange,
+    onOSDVisibilityChange,
+    onOSDPillFocus,
+    osdTriggerRef,
+  }: TVPlayerProps,
+  ref
+) {
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const switchChannel = usePlaylistStore((state) => state.switchChannel);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -51,6 +59,12 @@ export function TVPlayer({
   useEffect(() => {
     activeChannelRef.current = activeChannel;
   }, [activeChannel]);
+
+  // User Pause & Media Transport State
+  const isUserPausedRef = useRef<boolean>(false);
+  const pausedAtTimeRef = useRef<number>(0);
+  const [playbackBadge, setPlaybackBadge] = useState<'paused' | 'playing' | null>(null);
+  const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearRecoveryTimers = useCallback(() => {
     if (retryTimerRef.current) {
@@ -127,6 +141,7 @@ export function TVPlayer({
         // Reset stall watchdog
         if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
         stallTimerRef.current = setTimeout(() => {
+          if (isUserPausedRef.current) return;
           const currentTarget = activeChannelRef.current;
           if (retryCountRef.current < MAX_AUTO_RETRIES && currentTarget?.url) {
             console.log('Stream buffer stall detected, soft reloading:', currentTarget.name);
@@ -155,6 +170,7 @@ export function TVPlayer({
         setCurrentSubtitle(p.subtitleTrack);
         setCurrentVideo(p.videoTrack);
       } else if (payload.status === 'error') {
+        if (isUserPausedRef.current) return;
         const currentTarget = activeChannelRef.current;
         if (retryCountRef.current < MAX_AUTO_RETRIES && currentTarget?.url) {
           retryCountRef.current += 1;
@@ -213,6 +229,9 @@ export function TVPlayer({
     clearRecoveryTimers();
     retryCountRef.current = 0;
     setReconnectingState({ isReconnecting: false, attempt: 0, max: MAX_AUTO_RETRIES });
+    isUserPausedRef.current = false;
+    pausedAtTimeRef.current = 0;
+    setPlaybackBadge(null);
 
     if (activeChannel?.url) {
       setHasError(false);
@@ -228,6 +247,59 @@ export function TVPlayer({
       triggerOSD();
     }
   }, [activeChannel?.id]);
+
+  // Imperative Play/Pause Toggle with Living Room HUD & Drift Catch-Up
+  const triggerPlayPause = useCallback(
+    (action?: 'play' | 'pause' | 'toggle') => {
+      if (!player) return;
+      const isCurrentlyPaused = isUserPausedRef.current || !player.playing;
+      const shouldPause =
+        action === 'pause' ? true : action === 'play' ? false : !isCurrentlyPaused;
+
+      if (shouldPause) {
+        player.pause();
+        isUserPausedRef.current = true;
+        pausedAtTimeRef.current = Date.now();
+        if (stallTimerRef.current) {
+          clearTimeout(stallTimerRef.current);
+          stallTimerRef.current = null;
+        }
+        setPlaybackBadge('paused');
+      } else {
+        isUserPausedRef.current = false;
+        const pauseDurationMs =
+          pausedAtTimeRef.current > 0 ? Date.now() - pausedAtTimeRef.current : 0;
+        pausedAtTimeRef.current = 0;
+
+        // Extended live drift recovery: if paused > 30s on live stream, reload source to catch up to live edge
+        if (pauseDurationMs > 30000 && activeChannelRef.current?.url) {
+          try {
+            console.log('Catching up to live edge after extended pause (', pauseDurationMs, 'ms)...');
+            player.replace(activeChannelRef.current.url);
+          } catch (e) {
+            console.warn('Live catch-up error:', e);
+          }
+        }
+        player.play();
+        setPlaybackBadge('playing');
+      }
+
+      if (badgeTimerRef.current) clearTimeout(badgeTimerRef.current);
+      badgeTimerRef.current = setTimeout(() => {
+        setPlaybackBadge(null);
+      }, 1500);
+    },
+    [player]
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      triggerPlayPause,
+      isPlaying: () => player?.playing ?? false,
+    }),
+    [player, triggerPlayPause]
+  );
 
   // Show OSD briefly when toggling fullscreen
   useEffect(() => {
@@ -456,6 +528,15 @@ export function TVPlayer({
         </View>
       )}
 
+      {/* Upper-Third Transient Play/Pause HUD Badge */}
+      {playbackBadge && (
+        <View style={styles.playbackHUD} pointerEvents="none">
+          <Text style={styles.playbackHUDText}>
+            {playbackBadge === 'paused' ? '⏸ Paused' : '▶ Playing'}
+          </Text>
+        </View>
+      )}
+
       {/* Audio / Subtitle Track Selector Modal */}
       <TrackSelectorModal
         visible={trackModalType !== null}
@@ -501,7 +582,7 @@ export function TVPlayer({
       {content}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
@@ -765,5 +846,30 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 12,
     fontWeight: '600',
+  },
+  playbackHUD: {
+    position: 'absolute',
+    top: 80,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.92)',
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(56, 189, 248, 0.6)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 10,
+    zIndex: 100,
+  },
+  playbackHUDText: {
+    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
 });
