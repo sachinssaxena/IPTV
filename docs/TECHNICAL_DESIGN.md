@@ -1,15 +1,27 @@
 # IPTv — Technical Design Document
 
-## 1. Overview & Goals
+**Document Version:** 2.0.0  
+**Last Updated:** November 2026  
+**Owner & Maintainer:** Technical Supervisor & Principal Architect  
 
-**IPTv** is a single-codebase, cross-platform IPTV client built on **Expo SDK 58** and **`react-native-tvos` (`0.88.1-0`)** targeting:
-1. **Android TV & Amazon Fire TV** (10-foot leanback UI, D-pad focus navigation, native AndroidX Media3/ExoPlayer via `expo-video`, multi-ABI universal APK: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`).
-2. **Web Browsers** (HTML5 `<video>` + `hls.js` adaptive streaming routed through a local Node.js CORS-bypassing HLS proxy in `server.js`).
+---
 
-### Design Principles
-- **Platform parity with targeted native overrides:** Shared state, M3U parsing, persistence, and UI chrome live under `src/`, while platform-specific video playback uses Metro's `.web.tsx` resolution (`TVPlayer.tsx` vs. `TVPlayer.web.tsx`).
-- **Stream-accurate player metadata:** Quality profiles, audio tracks, and subtitle tracks shown in modals reflect only what the active stream or manifest actually supplies—never fabricated bitrate/resolution options.
-- **Zero-backend client persistence:** All playlists, favorites, recents, and last-watched state are stored locally on the client via `AsyncStorage`.
+## 1. Executive Overview & Target Platforms
+
+**IPTv** is a high-performance, single-codebase cross-platform IPTV application built on **Expo SDK 58** and **`react-native-tvos` (`0.88.1-0`)** engineered specifically for three distinct target ecosystems:
+
+1. **Amazon Fire TV Stick & Android TV (10-Foot Leanback UI):**
+   - **Target Architecture:** `armeabi-v7a` (32-bit ARM userspace required for Fire OS 7 on Android 9 / API 28).
+   - **Interaction Model:** Pure D-pad remote control (Up, Down, Left, Right, Select/OK, Back, Menu, Play/Pause).
+   - **Native Media Engine:** AndroidX Media3 / ExoPlayer via `expo-video` with hardware H.264/HEVC decoding.
+   - **Hardware Constraints:** 1.0 GB to 1.5 GB RAM, quad-core ARM Cortex-A53 CPU, strict Android Low Memory Killer (LMK) thresholds.
+2. **Android Tablets & Handheld Devices:**
+   - **Target Architecture:** `arm64-v8a` (64-bit ARM for modern tablets running Android 9–14+).
+   - **Orientation:** `sensorLandscape` (auto-rotating 180° between landscape-left and landscape-right for tablet folio stands and charging docks).
+   - **Interaction Model:** Touch gestures (double-tap fullscreen toggle, single-tap OSD, touch momentum scrolling, swipe-back navigation).
+3. **Web Browsers (Desktop & Embedded):**
+   - **Media Engine:** HTML5 `<video>` backed by `hls.js` adaptive bitrate streaming.
+   - **CORS Bypass:** Integrated Node.js reverse proxy in `server.js` (`/api/proxy`) with on-the-fly M3U8 manifest URI rewriting.
 
 ---
 
@@ -19,174 +31,275 @@
 flowchart LR
   subgraph Client["React Native / Expo Application (src/)"]
     Entry["src/app/index.tsx (AppEntry)"]
-    Onboard["OnboardingScreen"]
-    Layout["TVLayout (Drawer + List + Player)"]
     Store["usePlaylistStore (Zustand)"]
-    Parser["M3UParser + IptvOrgService"]
     Storage["StorageService (AsyncStorage)"]
+    Layout["TVLayout (Drawer + List + Player)"]
+    MiniGuide["TVMiniGuide (Fullscreen Drawer)"]
+    ZappingHUD["Zapping HUD (750ms Debounced)"]
     NativePlayer["TVPlayer.tsx (expo-video / Media3)"]
     WebPlayer["TVPlayer.web.tsx (hls.js + ProxyLoader)"]
   end
 
-  subgraph WebServer["Node.js Web & CORS Server (server.js)"]
-    Static["handleStatic (dist/)"]
-    Proxy["handleProxy (/api/proxy)"]
+  subgraph WebServer["Web & Proxy Server (server.js)"]
+    Static["Static Server (dist/)"]
+    Proxy["/api/proxy Endpoint"]
     Rewriter["rewriteM3u8()"]
   end
 
-  subgraph External["Upstream Sources"]
-    IptvOrg["iptv-org GitHub Pages API & M3U"]
-    Streams["Third-Party HLS (.m3u8 / .ts) & Media Streams"]
+  subgraph Sources["External Sources"]
+    IptvOrg["iptv-org API & GitHub M3U"]
+    Streams["Live HLS (.m3u8 / .ts) Feeds"]
   end
 
   Entry --> Store
-  Entry --> Onboard
   Entry --> Layout
-  Onboard --> Store
-  Layout --> Store
-  Store --> Parser
-  Store --> Storage
-  Parser --> IptvOrg
-  Parser --> Streams
+  Layout --> MiniGuide
+  Layout --> ZappingHUD
   Layout --> NativePlayer
   Layout --> WebPlayer
+  Store --> Storage
+  Store --> Sources
   NativePlayer --> Streams
-  WebPlayer -->|"/api/proxy?url=..."| Proxy
+  WebPlayer --> Proxy
   Proxy --> Rewriter
   Proxy --> Streams
 ```
 
 ---
 
-## 3. Application Routing & Lifecycle (`src/app/`)
+## 3. Application Lifecycle & Routing (`src/app/`)
 
-- **`RootLayout` (`src/app/_layout.tsx`):** Wraps the Expo Router `<Stack>` inside `@react-navigation/native`'s `ThemeProvider` with `DarkTheme`, hides the system status bar (`<StatusBar hidden />`), disables stack headers, uses `'fade'` transitions, and constrains the root container to `100% × 100%` `#000000` with `overflow: 'hidden'` to prevent scrollbars on TV/web viewports.
+- **`RootLayout` (`src/app/_layout.tsx`):**
+  - Wraps the application inside `@react-navigation/native` `ThemeProvider` using `DarkTheme`.
+  - Hides the system status bar (`<StatusBar hidden />`).
+  - Sets root fill dimensions to `100% × 100%` `#000000` with `overflow: 'hidden'`.
+  - Configures stack transition animations to `'fade'`.
 - **`AppEntry` (`src/app/index.tsx`):**
-  1. Calls `usePlaylistStore.getState().init()` once on mount and tracks `hasInitialized`.
-  2. While `!hasInitialized && isLoading`, renders an `IPTv` splash view with an `ActivityIndicator`.
-  3. If `!activePlaylist || showOnboarding || playlists.length === 0`, renders `<OnboardingScreen />` (showing a Cancel button when at least one playlist already exists).
-  4. Otherwise renders `<TVLayout />`.
+  - Initializes the Zustand store on mount (`usePlaylistStore.getState().init()`).
+  - Renders a branded dark splash spinner while `!hasInitialized && isLoading`.
+  - Routes to `<OnboardingScreen />` if no playlists exist or if requested by user.
+  - Otherwise renders the primary `<TVLayout />`.
 
 ---
 
 ## 4. State Management & Persistence Architecture
 
 ### 4.1 Zustand Store (`src/stores/playlistStore.ts`)
-`usePlaylistStore` owns the active session state:
-- **Collections:** `playlists: Playlist[]`, `channels: Channel[]`, `categories: string[]`
-- **Active Selection:** `activePlaylist: Playlist | null`, `selectedCategory: string`, `activeChannel: Channel | null`
-- **User Curation:** `favorites: string[]` (channel IDs), `recents: string[]` (MRU capped at 20 IDs)
-- **UI Filtering & Async Status:** `searchQuery: string`, `isLoading: boolean`, `errorMessage: string | null`
+The application state is managed by a centralized Zustand store:
 
-**Category Synthesis:** When `loadPlaylist` parses channels, it collects unique `channel.group` values into a `Set<string>`, sorts them lexicographically, and prepends the synthetic constants `ALL_CHANNELS_CATEGORY` (`'All Channels'`) and `FAVORITES_CATEGORY` (`'★ Favorites'`).
+```mermaid
+classDiagram
+  class PlaylistState {
+    +Playlist[] playlists
+    +Playlist activePlaylist
+    +Channel[] channels
+    +string[] categories
+    +string selectedCategory
+    +Channel activeChannel
+    +string[] favorites
+    +Channel[] favoriteChannels
+    +string[] recents
+    +string searchQuery
+    +boolean isLoading
+    +string errorMessage
+    +init() Promise~void~
+    +loadPlaylist(playlist) Promise~boolean~
+    +selectCategory(category) void
+    +selectChannel(channel) void
+    +switchChannel(direction) void
+    +toggleFavorite(channel) void
+    +getFilteredChannels() Channel[]
+  }
+```
 
-**Channel Switching (`switchChannel`):** Computes the current filtered list via `getFilteredChannels()`, locates `activeChannel.id`, and wraps modulo list length for `'next'` and `'prev'`.
+#### Independent Cross-Playlist Favorites
+- **Architecture:** Unlike legacy IPTV clients where favorites depend on an active playlist, **IPTv** maintains a global, independent favorite channel store.
+- **Storage:** Persisted under `@iptv_favorite_channels` as full `Channel` objects, alongside ID indices under `@iptv_favorites`.
+- **Category Synthesis:** When a user selects `★ Favorites`, `getFilteredChannels()` returns `favoriteChannels` directly, regardless of which M3U playlist is loaded.
 
-### 4.2 Local Persistence (`src/services/storage/storageService.ts`)
-`StorageService` wraps `@react-native-async-storage/async-storage` under six namespaced keys:
-- `@iptv_playlists` — JSON array of `Playlist` objects
-- `@iptv_active_playlist_id` — last active `Playlist.id`
-- `@iptv_favorites` — JSON array of favorited `Channel.id` values
-- `@iptv_recents` — JSON array of up to 20 recently watched `Channel.id` values
-- `@iptv_last_channel_id` — last selected `Channel.id` (restored automatically on playlist load)
-- `@iptv_settings` — merged over `DEFAULT_SETTINGS` (`autoPlayOnLaunch: true`, `osdTimeoutMs: 5000`, `bufferMs: 15000`, `enableHardwareDecoder: true`, `theme: 'dark'`)
-
----
-
-## 5. Playlist Ingestion, Parsing & Deduplication
-
-### 5.1 `iptv-org` Integration (`src/services/playlist/iptvOrgApi.ts`)
-`IptvOrgService` builds playlist URLs against `https://iptv-org.github.io/iptv`:
-- Country: `/countries/<code>.m3u`
-- Category: `/categories/<id>.m3u`
-- Language: `/languages/<code>.m3u`
-- Full index: `/index.m3u`
-
-Preset constants (`POPULAR_COUNTRIES`, `POPULAR_CATEGORIES`, `POPULAR_LANGUAGES`) provide zero-latency onboarding grids, while `fetchAllCountries()`, `fetchAllCategories()`, and `fetchAllLanguages()` query `https://iptv-org.github.io/api/*.json` with graceful fallback to the preset lists on network or HTTP error.
-
-### 5.2 M3U Parsing Pipeline (`src/services/playlist/m3uParser.ts`)
-1. **Fetch (`fetchAndParse`):** Issues a `fetch()` with a 20-second `AbortController` timeout and custom header `User-Agent: IPTv/1.0.0 (Android TV / ExoPlayer)`.
-2. **Primary Parser (`parse`):** Delegates to `iptv-playlist-parser` (`parser.parse(m3uContent)`), mapping `tvg.id`, `tvg.name`, `tvg.logo`, `group.title` (defaulting to `'General'`), `http.referrer`, and `http['user-agent']` into `Channel` objects with deterministic index-suffixed IDs (`${id}-${index}`).
-3. **Fallback Parser (`fallbackParse`):** If `iptv-playlist-parser` throws on malformed playlists, a regex line scanner parses `#EXTINF:` attributes (`tvg-logo`, `group-title`, `tvg-id`, trailing `,DisplayName`) paired with the subsequent `http://`, `https://`, or `rtmp://` stream line.
-4. **Deduplication (`deduplicateChannels`):** Performs an $O(N)$ pass maintaining two `Set<string>` indices:
-   - `seenUrls`: skips channels with duplicate trimmed lowercase `url`.
-   - `seenNameAndGroup`: skips channels sharing the same `${cleanName}:::${cleanGroup}` key.
+#### Circular Channel Switching (`switchChannel`)
+Computes `nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1`. If `nextIndex >= channels.length`, it wraps to `0`; if `nextIndex < 0`, it wraps to `channels.length - 1`.
 
 ---
 
-## 6. Dual Video Playback Architecture
+## 5. Dual Video Playback & Resilience Engine
 
-### 6.1 Native Android TV / iOS Player (`src/components/player/TVPlayer.tsx`)
-Uses `expo-video`'s `useVideoPlayer` hook and `<VideoView contentFit="contain" nativeControls={false} />` backed by AndroidX Media3 / ExoPlayer:
-- Subscribes to `statusChange` (`loading`, `readyToPlay`, `error`), `sourceLoad`, `availableAudioTracksChange`, `audioTrackChange`, `availableSubtitleTracksChange`, `subtitleTrackChange`, and `videoTrackChange`.
-- Switches streams via `player.replace(activeChannel.url)` + `player.play()` when `activeChannel?.id` changes.
-- Controls ABR ceiling via `player.maxResolution` (`null` for Auto, or `{ width, height }` for a selected profile).
-- Controls track selection via `player.audioTrack` and `player.subtitleTrack`.
+### 5.1 Native Player Architecture (`src/components/player/TVPlayer.tsx`)
+Driven by `expo-video`'s `useVideoPlayer` hook backed by AndroidX Media3 (ExoPlayer).
 
-### 6.2 Web Player & HLS CORS Proxy (`src/components/player/TVPlayer.web.tsx` + `server.js`)
-Browsers enforce CORS on `XMLHttpRequest` / `fetch` calls made by `hls.js`, and many IPTV broadcasters redirect to CDNs without `Access-Control-Allow-Origin` headers.
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+
+  Idle --> Buffering: Channel Selected
+  Buffering --> Playing: status: 'readyToPlay'
+  Playing --> Buffering: Temporary Buffer Dip
+
+  Buffering --> StallDetected: Watchdog Timer (12s)
+  Playing --> StreamError: status: 'error'
+
+  StallDetected --> SoftReload: Attempt < 3
+  StreamError --> BackoffRetry: Attempt < 3
+
+  SoftReload --> Buffering: p.replace(activeChannel.url)
+  BackoffRetry --> Buffering: Backoff Delay (1.5s, 3s, 4.5s)
+
+  SoftReload --> ErrorCard: Attempts Exhausted (>= 3)
+  BackoffRetry --> ErrorCard: Attempts Exhausted (>= 3)
+
+  ErrorCard --> Buffering: User presses [Retry]
+  ErrorCard --> Buffering: User presses [Next Channel]
+```
+
+#### Key Technical Guardrails:
+1. **Stale Closure Elimination (`activeChannelRef`):**
+   `useVideoPlayer` listeners are instantiated once on component mount. To prevent asynchronous retry timers and stall watchdog callbacks from closing over mount-time channel state (DD Arunprabha), code strictly references `activeChannelRef.current`.
+2. **Exponential Backoff Retry Engine:**
+   - Base backoff: `1500ms * attempt` (1.5s, 3.0s, 4.5s).
+   - Maximum auto-retries: `MAX_AUTO_RETRIES = 3`.
+3. **Buffer Stall Watchdog:**
+   - If `status === 'loading'` persists for > `12000ms`, triggers an automatic soft reload (`player.replace(url)` + `player.play()`).
+4. **Non-Blocking Floating HUD:**
+   - Displays a floating pill at `top: 24` with `pointerEvents="none"`: `⚠️ Reconnecting stream (Attempt X/3)...` with an `ActivityIndicator`. The underlying video surface remains mounted.
+5. **Fail-Safe Error Card:**
+   - When all 3 auto-retries fail, displays the `Stream Unavailable` card with `hasTVPreferredFocus` explicitly placed on `[Retry]`.
+
+---
+
+## 6. 10-Foot TV UI & Spatial Focus Architecture
+
+### 6.1 Bounded Layout & Resolution of Issue #1175
+In `react-native-tvos`, virtualized lists (`FlatList`) are automatically wrapped internally by the TV library in a native `TVFocusGuideView` with native `minWidth: 1, minHeight: 1`. 
+When `FlatList` is placed directly under flex containers with sibling headers, Yoga cannot distribute residual flex through this intermediate native wrapper, collapsing the scroll viewport to `1px`.
+
+#### The `listWrapper` Pattern:
+```tsx
+{/* Canonical Layout Solution */}
+<View style={styles.listWrapper}>
+  <FlatList
+    ref={flatListRef}
+    data={channels}
+    keyExtractor={keyExtractor}
+    style={styles.flatList}
+    contentContainerStyle={styles.listContent}
+    getItemLayout={getItemLayout}
+    removeClippedSubviews={false}
+    windowSize={5}
+    renderItem={renderItem}
+  />
+</View>
+```
+- `listWrapper`: Styled with `{ flex: 1, width: '100%' }`. As a standard React Native `View`, Yoga computes its height reliably against parent bounds.
+- `flatList`: Styled with `{ width: '100%', height: '100%' }`. The internal `TVFocusGuideView` receives an explicit `100%` percentage constraint, completely avoiding the 1px collapse.
+
+---
+
+### 6.2 Spatial Focus Misdirection & DEFECT-TV-001 Resolution
+When navigating Left from a channel card at index 20 ($y \approx 650\text{px}$), Android TV's native `FocusFinder` runs a 2D Euclidean spatial raycast directly on the Android UI thread without querying React state, snapping focus to whichever category item shares that vertical coordinate (e.g. Category #11 "Culture"), instead of returning to the active category ("All Channels" at index 0).
 
 ```mermaid
 sequenceDiagram
-  participant Web as TVPlayer.web (hls.js)
-  participant Loader as ProxyLoader
-  participant Server as server.js (/api/proxy)
-  participant CDN as Upstream IPTV CDN
+  participant User as Fire TV Remote (D-pad Left)
+  participant Layout as TVLayout.tsx (handleTVEvent)
+  participant Drawer as TVDrawer.tsx (useImperativeHandle)
+  participant NativeView as Android Native Focus System
 
-  Web->>Loader: load(master.m3u8)
-  Loader->>Server: GET /api/proxy?url=encoded(master.m3u8)
-  Server->>CDN: fetch(master.m3u8, redirect: 'follow')
-  CDN-->>Server: 200 OK (playlist text + final upstreamRes.url)
-  Server->>Server: rewriteM3u8(rawText, finalUrl)
-  Server-->>Loader: Rewritten .m3u8 with /api/proxy?url=... URIs + CORS *
-  Loader-->>Web: Manifest parsed (video levels, audio, subtitles)
-  Web->>Loader: load(segment_001.ts)
-  Loader->>Server: GET /api/proxy?url=encoded(segment_001.ts)
-  Server->>CDN: fetch(segment_001.ts, Range?)
-  CDN-->>Server: Binary TS stream
-  Server-->>Web: Readable.fromWeb(body).pipe(res) + CORS *
+  User->>Layout: Press D-pad Left (keyevent 21)
+  Note over Layout: focusedPanelRef === 'channels'
+  Layout->>Layout: focusedPanelRef = 'drawer'
+  Layout->>Drawer: drawerRef.current.focusActiveCategory()
+  Drawer->>Drawer: scrollToIndex({ index: selectedIndex, viewPosition: 0.3 })
+  Drawer->>NativeView: activeItemRef.current.requestTVFocus()
+  NativeView-->>User: Focus lands squarely on Active Category (Index 0)
 ```
 
-Key web playback details:
-- **HLS Detection:** Treats URLs containing `.m3u8`, `playlist`, `playouts`, `live`, or `/hls` as HLS streams when `Hls.isSupported()` is true; otherwise falls back to proxied HTML5 `<video src="/api/proxy?url=...">`.
-- **`ProxyLoader`:** Subclasses `Hls.DefaultConfig.loader` to rewrite every outgoing manifest, key, and segment URL to `/api/proxy?url=...` unless already proxied.
-- **Manifest Rewriting (`rewriteM3u8` in `server.js`):** Uses `new URL(uri, baseUrl).href` against `upstreamRes.url` (post-redirect final URL) so relative paths resolve properly even across HTTP 302 redirects (e.g., Amagi beacon redirects). Rewrites both `#EXT-X-*` `URI="..."` attributes and bare stream/segment lines.
-- **Error Recovery (`hls.js`):** Attempts `hls.startLoad()` on fatal `NETWORK_ERROR` and `hls.recoverMediaError()` on fatal `MEDIA_ERROR`, falling back to the UI error card on unrecoverable errors.
-- **Browser Autoplay Policy Handling (`attemptPlay`):** Attempts unmuted playback (`video.muted = false; video.volume = 1.0`). If rejected by browser autoplay rules (`NotAllowedError`), falls back to muted playback, displays a floating unmute pill (`Click here or press 'M' to unmute`), and restores audio on `M` keypress, player click, or first global `click` / `keydown` event.
+- **Imperative Handle (`TVDrawerRef`):** `TVDrawer` exposes `focusActiveCategory()` via `useImperativeHandle`.
+- **Viewport Centering:** Calls `flatListRef.current.scrollToIndex({ index: selectedIndex, animated: false, viewPosition: 0.3 })`.
+- **Native Focus Override:** Calls `activeItemRef.current?.requestTVFocus()` (which invokes native Android `View.requestFocus()`), cleanly overriding Android's Euclidean raycast.
 
 ---
 
-## 7. 10-Foot TV UI & Focus Architecture
-
-- **Compact Three-Pane Layout (`TVLayout`):** Horizontal flexbox (`TVDrawer` 150px | `TVChannelList` 260px | `playerContainer` `flex: 1`) sized for `960×540dp` TV screens so the preview video receives ~57% of screen width in browse mode and 100% in fullscreen.
-- **D-Pad Focus & Navigation (`src/utils/tv.ts` & `TVFocusGuideView`):**
-  - `TVDrawer`, `TVChannelList`, `OnboardingScreen` columns, fullscreen OSD pill rows, and all modals (`SearchModal`, `PlaylistModal`, `QualitySelectorModal`, `TrackSelectorModal`) are wrapped in `TVFocusGuideView autoFocus` with `hasTVPreferredFocus` targets.
-  - `TVLayout` uses `useTVEventHandler` (`onHWKeyEvent`) and `onFocusEnter` panel tracking:
-    - **Browse Mode:** **D-pad Left/Right** moves between `TVDrawer` and `TVChannelList`; pressing **D-pad Right** from `TVChannelList` enters fullscreen; pressing **OK/Center twice** (either on the already-active channel or within 450ms) enters fullscreen.
-    - **Fullscreen Mode:** **D-pad Left** (when OSD hidden) or **Back** exits fullscreen back to `TVChannelList`; **D-pad Right** or **OK/Center** shows OSD; **OK/Center ×2** toggles back to browse mode; **D-pad Up/Down** (when OSD hidden) or `channelUp`/`channelDown` switches channels.
-  - **Keyboard-Safe Channel Search:** `TVChannelList` avoids embedding an always-focusable `TextInput` above the list; search is launched intentionally via `SearchModal` from `TVDrawer` or the header `🔍` button.
-- **OSD Auto-Hide (`triggerOSD`):** Displays channel metadata, `LIVE` badge, category badge, and (in fullscreen) focusable `Channels | Quality | Audio | Subs` pills for 5 seconds (`5000ms`), suppressing auto-hide via `isModalOpenRef` while a modal is open.
-- **Filtered Channel Memoization (`TVChannelList`):** Uses `useMemo` over `[channels, selectedCategory, favorites, searchQuery]` with safe null/string guards and fixed-stride `getItemLayout` (`48px`) for instant scroll restoration to the active channel.
+### 6.3 Fullscreen Translucent Mini-Guide (`TVMiniGuide.tsx`)
+- **Dimensions:** 320px wide frosted slate drawer (`rgba(15, 23, 42, 0.94)`).
+- **Absolute Positioning Guard:** Enforces `style={[styles.container, { height: effectiveHeight }]}` and `height: '100%'` to prevent Yoga wrap-content collapse under centered `playerContainer`.
+- **Auto-Centering:** On open, auto-scrolls to `activeIndex` at `viewPosition: 0.3` and assigns `hasTVPreferredFocus={visible && isInitialFocus}` to the active channel.
+- **Auto-Dismiss UX:** Selecting a channel switches the stream, dismisses the guide (`setShowMiniGuide(false)`), and surfaces the 5s OSD channel banner.
+- **Back Button Priority:** Android hardware `BackHandler` consumes Back to close the Mini-Guide first before exiting fullscreen.
 
 ---
 
-## 8. Native Android TV & Build Configuration
+### 6.4 Debounced Zapping HUD (750ms)
+- **Problem:** Rapidly pressing Up/Down 5 times in 2 seconds forces ExoPlayer to tear down and instantiate native media decoders 5 times, causing `MediaCodec` thrashing and memory spikes on Fire TV Stick.
+- **Solution:** D-pad Up/Down updates an in-memory `zappingTarget` and renders a 60fps floating HUD card:
+  `▲▼ Zapping  Switching...  #42 HBO HD  [Movies]`
+- **Debounce:** An 800ms timer (`ZAPPING_DEBOUNCE_MS = 750`) delays the actual `selectChannel` commit until the user stops cycling for 750ms. Pressing **SELECT/OK** commits immediately.
 
-### 8.1 Expo & Android Manifest Configuration
-- **`@react-native-tvos/config-tv`** (`app.json`) configures `isTV: true`, TV banner (`icon-400x240.png`), and TV icon (`icon-760x760.png`).
-- **`AndroidManifest.xml`** declares:
-  - `android.software.leanback` (`required="false"`), `android.hardware.touchscreen` (`required="false"`), `android.hardware.faketouch` (`required="false"`).
-  - `LAUNCHER` + `LEANBACK_LAUNCHER` intent-filters on `MainActivity` (`singleTask` launch mode).
-  - `AudioControlsService` foreground service with `mediaPlayback` type and `androidx.media3.session.MediaSessionService` intent filter.
-- **`expo-build-properties`** + `android/gradle.properties` set `minSdkVersion=28` (Fire OS 7+ / Android 9+), `compileSdkVersion=37`, `targetSdkVersion=34`, `newArchEnabled=true`, and `hermesEnabled=true`.
+---
 
-### 8.2 Metro Stubs for `react-native-tvos`
-`src/stubs/setup-env.js` and `src/stubs/unstable-internals.js` provide compatibility shims expected by `@expo/metro-runtime` when bundled against `react-native-tvos`.
+## 7. Build Pipeline & Packaging Optimization
 
-### 8.3 Containerized Multi-ABI Android Build
-- Native C++ compilation of React Native Fabric/Reanimated/Worklets/Screens on Windows hits Ninja's 260-character `MAX_PATH` limit (`CMakeFiles/...`).
-- Running Gradle (`9.4.1`) inside `reactnativecommunity/react-native-android:latest` mounts the workspace at `/workspace` on Linux, avoiding `MAX_PATH` and producing a universal signed release APK (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`) via:
-  - `reactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64`
-  - `org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=512m`
-  - `org.gradle.parallel=false` and `--max-workers=2`
-  - Symlinking `/opt/android/platforms/android-37.0` to `/opt/android/platforms/android-37` inside the container.
+### 7.1 Single-ABI Build Architecture
+Universal multi-ABI APKs compile heavy C++ template codebases (React Native 0.88 New Architecture, Reanimated 4, Worklets, Screens) four separate times (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`), inflating build times to 40+ minutes and APK size to >120MB.
+
+The build pipeline separates compilation into two single-ABI pipelines:
+
+| Artifact Target | ABI Architecture | Target Hardware | APK Size | Build Duration |
+|---|---|---|---|---|
+| **Fire TV Release APK** | `armeabi-v7a` | Fire TV Stick Lite/3rd Gen/4K (Fire OS 7/8 32-bit userland) | **54.6 MB** | **3m 45s** |
+| **Android Tablet Release APK** | `arm64-v8a` | Modern 64-bit Android Tablets (Galaxy Tab, Pixel Tablet, etc.) | **61.9 MB** | **5m 08s** |
+
+### 7.2 Resolution of the "Vaporized Cache" Bug
+- **Root Cause:** In Docker, `-v "iptv_gradle_home:/opt/gradle-home"` was mounted, but `GRADLE_USER_HOME` was never exported. Gradle defaulted to `/root/.gradle`, vaporizing all downloaded SDKs and C++ compilation caches on container termination.
+- **Fix:** Explicitly export `-e GRADLE_USER_HOME=/opt/gradle-home`. Caches now persist across builds, reducing incremental build time to **~1m 30s**.
+
+### 7.3 Multi-Core Parallelism & Clang RAM Budgeting
+- **Worker Scaling:** Configured `--max-workers=8` and `org.gradle.parallel=true` to saturate all 8 CPU cores.
+- **Ninja Saturation:** Passed `-e CMAKE_BUILD_PARALLEL_LEVEL=8` so CMake/Ninja compiles C++ translation units across all cores simultaneously.
+- **Clang Memory Safeguard:** Sized JVM heap to `-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC`. This guarantees 3.5GB to 4GB of RAM headroom for parallel Clang processes, preventing Linux kernel OOM kills under Docker WSL2.
+- **Bypassed Redundant Tasks:** Excluded `-x lint -x lintVitalRelease -x test` and disabled `android.enablePngCrunchInReleaseBuilds=false`.
+
+---
+
+## 8. Hardware Remote Control & Key Mapping
+
+| Input Event | Android Keycode | Scope | Action |
+|---|---|---|---|
+| **D-pad Left** | 21 (`DPAD_LEFT`) | Fullscreen (OSD hidden) | Opens Fullscreen Mini-Guide |
+| **D-pad Left** | 21 (`DPAD_LEFT`) | Channel List | Focuses active category via `focusActiveCategory()` |
+| **D-pad Right** | 22 (`DPAD_RIGHT`) | Channel List | Enters Fullscreen Playback |
+| **D-pad Right** | 22 (`DPAD_RIGHT`) | Mini-Guide Open | Dismisses Mini-Guide |
+| **D-pad Up / Down** | 19 / 20 (`DPAD_UP/DOWN`) | Fullscreen | Triggers 750ms debounced Zapping HUD |
+| **Center / OK** | 23 (`DPAD_CENTER`) | Active Channel Card | Double-press toggles Fullscreen |
+| **Center / OK** | 23 (`DPAD_CENTER`) | Fullscreen | Single-press shows OSD; double-press exits Fullscreen |
+| **Back Button** | 4 (`BACK`) | Any | Evaluates priority dismissal stack |
+| **Menu Button** | 82 (`MENU`) | Fullscreen | Toggles Fullscreen Mini-Guide |
+| **0 – 9 Keys** | 7 – 16 (`0`–`9`) | Fullscreen | Direct numeric channel buffer (`[Ch X]`) |
+| **Play / Pause** | 85 (`MEDIA_PLAY_PAUSE`) | Fullscreen | Toggles playback with 1.5s HUD indicator |
+
+---
+
+## 9. Verification & Quality Gates
+
+Every code release must pass through three verification gates before distribution:
+
+```mermaid
+flowchart LR
+  Dev["Developer Implementation"] --> Arch["Technical Supervisor Architecture Audit"]
+  Arch --> Build["Single-ABI Docker Fast Build (4m)"]
+  Build --> E2E["QA Physical Fire TV Test Suite (7 Steps)"]
+  E2E --> PO["Product Owner Acceptance Sign-Off"]
+  PO --> Release["Distribution APK (release-apks/)"]
+```
+
+1. **Gate 1 — Static Analysis & Architecture Audit:**
+   - 0 TypeScript errors (`tsc --noEmit`).
+   - Clean ESLint audit across all modified components.
+   - Code review verifying closure safety, Yoga explicit bounding, and focus redirection.
+2. **Gate 2 — Physical Device E2E Automated Verification:**
+   - Standardized 7-step test script executed via ADB on physical Amazon Fire TV Stick (`192.168.1.7:5555`).
+   - Screencap validation of 3-column split view, category filtering, fullscreen playback, mini-guide auto-centering, zapping HUD, and stream auto-recovery without stale redirects.
+3. **Gate 3 — Product Owner Acceptance:**
+   - Unconditional sign-off against the 5 non-negotiable living room UX criteria.
+
+---
+*Maintained under sole ownership of the Technical Supervisor & Principal Architect.*

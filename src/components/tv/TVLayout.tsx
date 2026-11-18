@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, Pressable, BackHandler, Platform, Image, useWindowDimensions } from 'react-native';
-import { TVDrawer } from '@/components/tv/TVDrawer';
+import { TVDrawer, TVDrawerRef } from '@/components/tv/TVDrawer';
 import { TVChannelList } from '@/components/tv/TVChannelList';
 import { TVPlayer } from '@/components/player/TVPlayer';
 import { TVMiniGuide } from '@/components/tv/TVMiniGuide';
@@ -47,6 +47,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   const numberTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const numberBufferRef = useRef<string>('');
 
+  const drawerRef = useRef<TVDrawerRef>(null);
   const focusedPanelRef = useRef<FocusedPanel>('channels');
   const focusedOSDPillRef = useRef<{ pill: OSDPill; since: number }>({ pill: null, since: 0 });
   const lastSelectPressRef = useRef<number>(0);
@@ -262,6 +263,9 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
             if (!isOSDVisible || (pill === 'channels' && Date.now() - since > 200)) {
               setShowMiniGuide(true);
             }
+          } else if (focusedPanelRef.current === 'channels') {
+            focusedPanelRef.current = 'drawer';
+            drawerRef.current?.focusActiveCategory();
           } else {
             focusedPanelRef.current = 'drawer';
           }
@@ -368,6 +372,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
       {/* Category / Playlist Drawer */}
       {!isFullscreen && (
         <TVDrawer
+          ref={drawerRef}
           onOpenPlaylistModal={() => setShowPlaylistModal(true)}
           onOpenSearch={() => setShowSearchModal(true)}
           onFocusPanel={() => {

@@ -1,8 +1,12 @@
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
-interface TVDrawerProps {
+export interface TVDrawerRef {
+  focusActiveCategory: () => void;
+}
+
+export interface TVDrawerProps {
   onOpenPlaylistModal: () => void;
   onOpenSearch: () => void;
   onFocusPanel?: () => void;
@@ -10,7 +14,10 @@ interface TVDrawerProps {
 
 const CATEGORY_ITEM_STRIDE = 34;
 
-export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
+export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer(
+  { onOpenPlaylistModal, onOpenSearch, onFocusPanel },
+  ref
+) {
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
@@ -18,7 +25,31 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   const flatListRef = useRef<FlatList<string>>(null);
+  const activeItemRef = useRef<any>(null);
   const selectedIndex = categories.findIndex((c) => c === selectedCategory);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusActiveCategory: () => {
+        const targetIndex = selectedIndex >= 0 ? selectedIndex : 0;
+        if (flatListRef.current) {
+          try {
+            flatListRef.current.scrollToIndex({
+              index: targetIndex,
+              animated: false,
+              viewPosition: 0.3,
+            });
+          } catch {}
+        }
+        setTimeout(() => {
+          activeItemRef.current?.requestTVFocus?.();
+          activeItemRef.current?.focus?.();
+        }, 40);
+      },
+    }),
+    [selectedIndex]
+  );
 
   useEffect(() => {
     if (selectedIndex >= 0 && flatListRef.current) {
@@ -101,6 +132,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
 
             return (
               <Pressable
+                ref={isSelected ? activeItemRef : undefined}
                 hasTVPreferredFocus={isSelected}
                 style={({ focused }) => [
                   styles.categoryItem,
@@ -126,7 +158,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   container: {
