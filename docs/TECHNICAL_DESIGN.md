@@ -124,7 +124,7 @@ Computes `nextIndex = direction === 'next' ? currentIndex + 1 : currentIndex - 1
 
 ## 5. Dual Video Playback & Resilience Engine
 
-### 5.1 Native Player Architecture (`src/components/player/TVPlayer.tsx`)
+### 5.2 Stream Resilience & Watchdog Quarantine
 Driven by `expo-video`'s `useVideoPlayer` hook backed by AndroidX Media3 (ExoPlayer).
 
 ```mermaid
@@ -138,8 +138,8 @@ stateDiagram-v2
   Buffering --> StallDetected: Watchdog Timer (12s)
   Playing --> StreamError: status: 'error'
 
-  StallDetected --> SoftReload: Attempt < 3
-  StreamError --> BackoffRetry: Attempt < 3
+  StallDetected --> SoftReload: Attempt < 3 (isUserPaused == false)
+  StreamError --> BackoffRetry: Attempt < 3 (isUserPaused == false)
 
   SoftReload --> Buffering: p.replace(activeChannel.url)
   BackoffRetry --> Buffering: Backoff Delay (1.5s, 3s, 4.5s)
@@ -157,12 +157,65 @@ stateDiagram-v2
 2. **Exponential Backoff Retry Engine:**
    - Base backoff: `1500ms * attempt` (1.5s, 3.0s, 4.5s).
    - Maximum auto-retries: `MAX_AUTO_RETRIES = 3`.
-3. **Buffer Stall Watchdog:**
+3. **Buffer Stall Watchdog & Pause Quarantine:**
    - If `status === 'loading'` persists for > `12000ms`, triggers an automatic soft reload (`player.replace(url)` + `player.play()`).
+   - **Pause Quarantine:** When the stream is paused by user action (`isUserPausedRef.current = true`), the stall watchdog timer is explicitly cancelled. No soft reload or auto-reconnect can fire while paused.
 4. **Non-Blocking Floating HUD:**
    - Displays a floating pill at `top: 24` with `pointerEvents="none"`: `⚠️ Reconnecting stream (Attempt X/3)...` with an `ActivityIndicator`. The underlying video surface remains mounted.
 5. **Fail-Safe Error Card:**
    - When all 3 auto-retries fail, displays the `Stream Unavailable` card with `hasTVPreferredFocus` explicitly placed on `[Retry]`.
+
+---
+
+### 5.3 Live Edge Drift & Play/Pause Catch-up Architecture
+
+Live IPTV HLS streams utilize a sliding playlist window (`#EXT-X-TARGETDURATION`, typically 2 to 6 seconds per segment, keeping 3 to 6 active segments in the manifest).
+
+```mermaid
+sequenceDiagram
+  participant User as Remote (Keycode 85 / Play-Pause)
+  participant Player as TVPlayer (expo-video / ExoPlayer)
+  participant Watchdog as Stall Watchdog Timer
+  participant Stream as Sliding HLS Manifest
+
+  User->>Player: Press Play/Pause (Keycode 85)
+  Player->>Player: player.pause()
+  Player->>Watchdog: Cancel stall watchdog (isUserPaused = true)
+  Player->>User: Display transient badge "⏸ Paused" (top: 80, 1.5s)
+  Note over Player,Stream: Stream continues sliding upstream while viewer is paused
+  User->>Player: Press Play/Pause to Resume
+  Player->>Player: Check drift vs. live window
+  alt Drift < Live Window Threshold (Local Buffer Valid)
+    Player->>Player: player.play() (Resume from paused buffer)
+  else Drift > Live Window (Segments Expired Upstream)
+    Player->>Stream: player.replace(activeChannel.url) (Seek to live edge)
+    Player->>Player: player.play()
+  end
+  Player->>User: Display transient badge "▶ Playing" (top: 80, 1.5s)
+```
+
+#### Operational Specs:
+1. **Physical Key Mapping:**
+   - `KEYCODE_MEDIA_PLAY_PAUSE` (85), `KEYCODE_MEDIA_PLAY` (126), and `KEYCODE_MEDIA_PAUSE` (127) toggle stream playback natively.
+2. **Transient HUD Badge:**
+   - Anchored in the upper third (`top: 80`, `alignSelf: 'center'`) to guarantee zero interference with bottom subtitles. Fades cleanly after 1.5 seconds.
+3. **Live Drift Recovery:**
+   - If playback is paused for longer than the sliding playlist buffer duration ($> 3 \times \text{target duration}$), attempting to resume old timestamps causes ExoPlayer `BehindLiveWindowException`. Resuming automatically syncs back to the live edge via playlist re-acquisition.
+
+---
+
+### 5.4 Channel List Fast Page Leaping (±10 Channels)
+
+To navigate 800+ channels on standard Fire TV remotes lacking number pads, Media keys `KEYCODE_MEDIA_REWIND` (89) and `KEYCODE_MEDIA_FAST_FORWARD` (90) act as high-speed page-skip accelerators across three distinct contexts:
+
+1. **Split-Screen Channel List (`TVChannelList.tsx`):**
+   - Rewind (⏪): Skips 10 channels up (`Math.max(currentIndex - 10, 0)`).
+   - Fast-Forward (⏩): Skips 10 channels down (`Math.min(currentIndex + 10, channels.length - 1)`).
+   - Triggers `flatListRef.current.scrollToIndex({ index: targetIndex, viewPosition: 0.3 })` and shifts native focus.
+2. **Fullscreen Translucent Mini-Guide (`TVMiniGuide.tsx`):**
+   - Skips ±10 channels within the active category drawer without interrupting 60fps video playback.
+3. **Fullscreen Zapping Mode (`TVLayout.tsx`):**
+   - When in fullscreen without the Mini-Guide, Rewind/Fast-Forward leaps ±10 channels in the debounced Zapping HUD (`stepZapping('next', 10)`), allowing the viewer to skip across categories in seconds before committing.
 
 ---
 
