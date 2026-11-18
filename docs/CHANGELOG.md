@@ -148,8 +148,8 @@ Because `listWrapper` had `flex: 1` (flex basis 0), its intrinsic content height
 |---|---|
 | **Defect ID** | `DEFECT-TV-001` (Criteria 1 & 2) |
 | **Component** | `src/components/tv/TVDrawer.tsx`, `src/components/tv/TVLayout.tsx` |
-| **Commit Fixed** | `d82d740` & `439d12a` |
-| **Impact** | High (Release Blocker) — Navigating Left from a scrolled channel (e.g. Channel #20 at $y \approx 650\text{px}$) jumped focus to Category #11 ("Culture") rather than returning to active Category #0 ("All Channels"). |
+| **Commit Fixed** | `d82d740` & `439d12a` (Certified on Physical Fire TV Stick) |
+| **Status** | **VERIFIED & CLOSED (100% PASS)** |
 
 #### Technical Mechanics & Root Cause
 1. `hasTVPreferredFocus={isSelected}` in `TVDrawer.tsx` is an **initial mount property**. It does not redirect runtime focus shifts once the native view hierarchy is instantiated.
