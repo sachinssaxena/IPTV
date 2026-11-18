@@ -198,7 +198,7 @@ export function TVChannelList({
           ref={flatListRef}
           data={filteredChannels}
           keyExtractor={keyExtractor}
-          style={[styles.flatList, { minHeight: windowHeight - 90 }]}
+          style={[styles.flatList, { height: windowHeight - 90, flexGrow: 1, flexShrink: 1 }]}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}

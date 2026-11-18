@@ -55,7 +55,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       <FlatList
         data={categories}
         keyExtractor={(item) => item}
-        style={[styles.flatList, { minHeight: windowHeight - 140 }]}
+        style={[styles.flatList, { height: windowHeight - 140, flexGrow: 1, flexShrink: 1 }]}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
         initialNumToRender={20}
