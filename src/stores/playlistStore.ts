@@ -12,6 +12,7 @@ interface PlaylistState {
   selectedCategory: string;
   activeChannel: Channel | null;
   favorites: string[];
+  favoriteChannels: Channel[];
   recents: string[];
   searchQuery: string;
   isLoading: boolean;
@@ -26,7 +27,8 @@ interface PlaylistState {
   selectCategory: (category: string) => void;
   selectChannel: (channel: Channel) => void;
   switchChannel: (direction: 'next' | 'prev') => void;
-  toggleFavorite: (channelId: string) => void;
+  toggleFavorite: (channel: Channel | string) => void;
+  isFavorite: (channel: Channel) => boolean;
   setSearchQuery: (query: string) => void;
   getFilteredChannels: () => Channel[];
 }
@@ -42,6 +44,7 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   selectedCategory: ALL_CHANNELS_CATEGORY,
   activeChannel: null,
   favorites: [],
+  favoriteChannels: [],
   recents: [],
   searchQuery: '',
   isLoading: false,
@@ -50,14 +53,26 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   init: async () => {
     set({ isLoading: true, errorMessage: null });
     try {
-      const [savedPlaylists, activeId, favorites, recents] = await Promise.all([
+      const [savedPlaylists, activeId, savedFavorites, savedFavChannels, recents] = await Promise.all([
         StorageService.getPlaylists(),
         StorageService.getActivePlaylistId(),
         StorageService.getFavorites(),
+        StorageService.getFavoriteChannels(),
         StorageService.getRecents(),
       ]);
 
-      set({ playlists: savedPlaylists, favorites, recents });
+      const favIds = new Set<string>(savedFavorites || []);
+      (savedFavChannels || []).forEach((c) => {
+        if (c.id) favIds.add(c.id);
+        if (c.url) favIds.add(c.url);
+      });
+
+      set({
+        playlists: savedPlaylists,
+        favorites: Array.from(favIds),
+        favoriteChannels: savedFavChannels || [],
+        recents,
+      });
 
       const targetPlaylist = savedPlaylists.find((p) => p.id === activeId) || savedPlaylists[0];
       if (targetPlaylist) {
@@ -218,12 +233,54 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
     get().selectChannel(channels[nextIndex]);
   },
 
-  toggleFavorite: (channelId: string) => {
-    const favorites = get().favorites;
-    const isFav = favorites.includes(channelId);
-    const updated = isFav ? favorites.filter((id) => id !== channelId) : [...favorites, channelId];
-    set({ favorites: updated });
-    StorageService.saveFavorites(updated);
+  toggleFavorite: (target: Channel | string) => {
+    const { favoriteChannels, channels } = get();
+    let channel: Channel | undefined;
+
+    if (typeof target === 'string') {
+      channel = channels.find((c) => c.id === target) || favoriteChannels.find((c) => c.id === target);
+      if (!channel) return;
+    } else {
+      channel = target;
+    }
+
+    const isFav = favoriteChannels.some(
+      (c) => (channel?.id && c.id === channel.id) || (channel?.url && c.url === channel.url)
+    );
+
+    let updatedFavChannels: Channel[];
+    if (isFav) {
+      updatedFavChannels = favoriteChannels.filter(
+        (c) => !(channel?.id && c.id === channel.id) && !(channel?.url && c.url === channel.url)
+      );
+    } else {
+      updatedFavChannels = [channel, ...favoriteChannels];
+    }
+
+    const updatedFavIds = Array.from(
+      new Set(
+        updatedFavChannels.flatMap((c) => [c.id, c.url].filter(Boolean) as string[])
+      )
+    );
+
+    set({
+      favoriteChannels: updatedFavChannels,
+      favorites: updatedFavIds,
+    });
+
+    StorageService.saveFavoriteChannels(updatedFavChannels);
+    StorageService.saveFavorites(updatedFavIds);
+  },
+
+  isFavorite: (channel: Channel) => {
+    if (!channel) return false;
+    const { favoriteChannels, favorites } = get();
+    if (favorites.includes(channel.id) || (channel.url && favorites.includes(channel.url))) {
+      return true;
+    }
+    return favoriteChannels.some(
+      (c) => (channel.id && c.id === channel.id) || (channel.url && c.url === channel.url)
+    );
   },
 
   setSearchQuery: (query: string) => {
@@ -233,17 +290,16 @@ export const usePlaylistStore = create<PlaylistState>((set, get) => ({
   getFilteredChannels: () => {
     const {
       channels = [],
+      favoriteChannels = [],
       selectedCategory = ALL_CHANNELS_CATEGORY,
-      favorites = [],
       searchQuery = '',
     } = get();
 
     let result = channels || [];
 
-    // Filter by category
+    // Filter by category: favorites is completely independent of the active playlist!
     if (selectedCategory === FAVORITES_CATEGORY) {
-      const favSet = new Set(favorites);
-      result = result.filter((c) => c && favSet.has(c.id));
+      result = favoriteChannels;
     } else if (selectedCategory && selectedCategory !== ALL_CHANNELS_CATEGORY) {
       const targetCategory = (selectedCategory || '').toLowerCase();
       result = result.filter(

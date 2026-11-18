@@ -14,7 +14,7 @@ interface TVChannelCardProps {
   isFavorite: boolean;
   hasTVPreferredFocus?: boolean;
   onSelect: (channel: Channel) => void;
-  onToggleFavorite: (channelId: string) => void;
+  onToggleFavorite: (channel: Channel) => void;
 }
 
 export const TVChannelCard = React.memo(function TVChannelCard({
@@ -38,7 +38,7 @@ export const TVChannelCard = React.memo(function TVChannelCard({
         focused && styles.cardFocused,
       ]}
       onPress={() => onSelect(channel)}
-      onLongPress={() => onToggleFavorite(channel.id)}
+      onLongPress={() => onToggleFavorite(channel)}
     >
       {/* Channel Number */}
       <View style={styles.numberContainer}>

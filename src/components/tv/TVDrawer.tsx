@@ -12,6 +12,7 @@ interface TVDrawerProps {
 export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
+  const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
@@ -61,6 +62,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       <FlatList
         data={categories}
         keyExtractor={(item) => item}
+        style={styles.flatList}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
         initialNumToRender={20}
@@ -97,7 +99,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
                 ]}
                 numberOfLines={1}
               >
-                {item}
+                {isFav && favoriteChannels.length > 0 ? `★ Favs (${favoriteChannels.length})` : item}
               </Text>
             </Pressable>
           );
@@ -111,11 +113,18 @@ const styles = StyleSheet.create({
   container: {
     width: 150,
     height: '100%',
+    maxHeight: '100%',
     backgroundColor: '#0A0F1D',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     paddingTop: 12,
     paddingHorizontal: 8,
+    paddingBottom: 12,
+    overflow: 'hidden',
+  },
+  flatList: {
+    flex: 1,
+    width: '100%',
   },
   header: {
     marginBottom: 10,
@@ -183,7 +192,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   listContent: {
-    paddingBottom: 16,
+    paddingBottom: 30,
   },
   categoryItem: {
     paddingHorizontal: 8,

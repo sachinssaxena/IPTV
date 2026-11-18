@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Playlist, UserSettings } from '@/types/iptv';
+import { Channel, Playlist, UserSettings } from '@/types/iptv';
 
 const STORAGE_KEYS = {
   PLAYLISTS: '@iptv_playlists',
   ACTIVE_PLAYLIST_ID: '@iptv_active_playlist_id',
   FAVORITES: '@iptv_favorites',
+  FAVORITE_CHANNELS: '@iptv_favorite_channels',
   RECENTS: '@iptv_recents',
   SETTINGS: '@iptv_settings',
   LAST_CHANNEL_ID: '@iptv_last_channel_id',
@@ -66,6 +67,23 @@ export const StorageService = {
       await AsyncStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favorites));
     } catch (e) {
       console.error('Failed to save favorites', e);
+    }
+  },
+
+  async getFavoriteChannels(): Promise<Channel[]> {
+    try {
+      const data = await AsyncStorage.getItem(STORAGE_KEYS.FAVORITE_CHANNELS);
+      return data ? JSON.parse(data) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async saveFavoriteChannels(channels: Channel[]): Promise<void> {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.FAVORITE_CHANNELS, JSON.stringify(channels));
+    } catch (e) {
+      console.error('Failed to save favorite channels', e);
     }
   },
 

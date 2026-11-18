@@ -19,6 +19,7 @@ export function TVChannelList({
   preferInitialFocus = true,
 }: TVChannelListProps) {
   const channels = usePlaylistStore((state) => state.channels);
+  const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const activeChannel = usePlaylistStore((state) => state.activeChannel);
   const favorites = usePlaylistStore((state) => state.favorites);
@@ -33,15 +34,18 @@ export function TVChannelList({
 
   // Compute filtered channels safely with useMemo
   const filteredChannels = useMemo(() => {
-    let result = channels || [];
+    let result: Channel[] = [];
 
+    // Filter by category: favorites is completely independent of the active playlist!
     if (selectedCategory === FAVORITES_CATEGORY) {
-      result = result.filter((c) => c && favoriteSet.has(c.id));
+      result = favoriteChannels || [];
     } else if (selectedCategory && selectedCategory !== ALL_CHANNELS_CATEGORY) {
       const targetCategory = (selectedCategory || '').toLowerCase();
-      result = result.filter(
+      result = (channels || []).filter(
         (c) => c && (c.group || 'General').toLowerCase() === targetCategory
       );
+    } else {
+      result = channels || [];
     }
 
     const cleanQuery = (searchQuery || '').toLowerCase().trim();
@@ -56,7 +60,7 @@ export function TVChannelList({
     }
 
     return result;
-  }, [channels, selectedCategory, favoriteSet, searchQuery]);
+  }, [channels, favoriteChannels, selectedCategory, searchQuery]);
 
   const activeIndex = useMemo(() => {
     if (!activeChannel) return -1;
@@ -115,13 +119,14 @@ export function TVChannelList({
       const isActive = activeChannel?.id === item.id;
       const shouldPreferFocus =
         preferInitialFocus && (activeIndex >= 0 ? isActive : index === 0);
+      const isFav = favoriteSet.has(item.id) || (Boolean(item.url) && favoriteSet.has(item.url));
 
       return (
         <TVChannelCard
           channel={item}
           index={index}
           isActive={isActive}
-          isFavorite={favoriteSet.has(item.id)}
+          isFavorite={isFav}
           hasTVPreferredFocus={shouldPreferFocus}
           onSelect={handleSelectChannel}
           onToggleFavorite={toggleFavorite}
@@ -187,10 +192,14 @@ export function TVChannelList({
       {/* Channel List */}
       {filteredChannels.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyTitle}>No channels found</Text>
+          <Text style={styles.emptyTitle}>
+            {selectedCategory === FAVORITES_CATEGORY ? 'No favorites yet' : 'No channels found'}
+          </Text>
           <Text style={styles.emptySubtitle}>
             {searchQuery
               ? `No matches for "${searchQuery}"`
+              : selectedCategory === FAVORITES_CATEGORY
+              ? 'Long press OK on any channel across any playlist to add it to favorites.'
               : 'This category does not contain any channels'}
           </Text>
         </View>
@@ -199,6 +208,7 @@ export function TVChannelList({
           ref={flatListRef}
           data={filteredChannels}
           keyExtractor={keyExtractor}
+          style={styles.flatList}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
@@ -220,11 +230,18 @@ const styles = StyleSheet.create({
   container: {
     width: 260,
     height: '100%',
+    maxHeight: '100%',
     backgroundColor: '#0F172A',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
     paddingTop: 12,
     paddingHorizontal: 10,
+    paddingBottom: 12,
+    overflow: 'hidden',
+  },
+  flatList: {
+    flex: 1,
+    width: '100%',
   },
   header: {
     marginBottom: 8,
@@ -290,7 +307,7 @@ const styles = StyleSheet.create({
     borderColor: '#38BDF8',
   },
   listContent: {
-    paddingBottom: 20,
+    paddingBottom: 40,
   },
   emptyState: {
     flex: 1,
