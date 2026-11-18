@@ -138,14 +138,8 @@ export function TVChannelList({
     [activeChannel?.id, activeIndex, favoriteSet, handleSelectChannel, preferInitialFocus, toggleFavorite]
   );
 
-  const tvScrollProps = Platform.isTV
-    ? {
-        snapToAlignment: 'start' as const,
-      }
-    : undefined;
-
   return (
-    <View onFocus={onFocusPanel} style={[styles.container, { height: windowHeight }]}>
+    <View onFocus={onFocusPanel} style={styles.container}>
       {/* Compact Header */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -181,7 +175,7 @@ export function TVChannelList({
         )}
       </View>
 
-      {/* Channel List */}
+      {/* Channel List wrapped in flex: 1 View */}
       {filteredChannels.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>
@@ -196,23 +190,24 @@ export function TVChannelList({
           </Text>
         </View>
       ) : (
-        <FlatList
-          ref={flatListRef}
-          data={filteredChannels}
-          keyExtractor={keyExtractor}
-          style={[styles.flatList, { height: effectiveHeight - 90, flexGrow: 1, flexShrink: 1 }]}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          removeClippedSubviews={false}
-          initialNumToRender={15}
-          maxToRenderPerBatch={10}
-          updateCellsBatchingPeriod={30}
-          windowSize={Platform.isTV ? 5 : 7}
-          getItemLayout={getItemLayout}
-          onScrollToIndexFailed={() => {}}
-          renderItem={renderItem}
-          {...tvScrollProps}
-        />
+        <View style={styles.listWrapper}>
+          <FlatList
+            ref={flatListRef}
+            data={filteredChannels}
+            keyExtractor={keyExtractor}
+            style={styles.flatList}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            removeClippedSubviews={false}
+            initialNumToRender={15}
+            maxToRenderPerBatch={10}
+            updateCellsBatchingPeriod={30}
+            windowSize={5}
+            getItemLayout={getItemLayout}
+            onScrollToIndexFailed={() => {}}
+            renderItem={renderItem}
+          />
+        </View>
       )}
     </View>
   );
@@ -223,6 +218,7 @@ const styles = StyleSheet.create({
     width: 290,
     minWidth: 290,
     maxWidth: 290,
+    height: '100%',
     flexShrink: 0,
     backgroundColor: '#0F172A',
     borderRightWidth: 1,
@@ -231,9 +227,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingBottom: 12,
   },
-  flatList: {
+  listWrapper: {
     flex: 1,
     width: '100%',
+  },
+  flatList: {
+    width: '100%',
+    height: '100%',
   },
   header: {
     marginBottom: 8,
@@ -299,7 +299,8 @@ const styles = StyleSheet.create({
     borderColor: '#38BDF8',
   },
   listContent: {
-    paddingBottom: 40,
+    flexGrow: 1,
+    paddingBottom: 24,
   },
   emptyState: {
     flex: 1,

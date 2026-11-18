@@ -9,9 +9,6 @@ interface TVDrawerProps {
 }
 
 export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
-  const { height: windowHeight } = useWindowDimensions();
-  const screenHeight = Dimensions.get('window').height;
-  const effectiveHeight = windowHeight && windowHeight > 200 ? windowHeight : (screenHeight > 200 ? screenHeight : 720);
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
@@ -19,7 +16,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
 
   return (
-    <View onFocus={onFocusPanel} style={[styles.container, { height: effectiveHeight }]}>
+    <View onFocus={onFocusPanel} style={styles.container}>
       {/* Compact App Branding & Active Playlist Header */}
       <View style={styles.header}>
         <View style={styles.logoRow}>
@@ -53,50 +50,46 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
 
       <Text style={styles.sectionHeader}>CATEGORIES</Text>
 
-      {/* Category List */}
-      <FlatList
-        data={categories}
-        keyExtractor={(item) => item}
-        style={[styles.flatList, { height: effectiveHeight - 140, flexGrow: 1, flexShrink: 1 }]}
-        showsVerticalScrollIndicator={false}
-        removeClippedSubviews={false}
-        initialNumToRender={20}
-        maxToRenderPerBatch={15}
-        windowSize={7}
-        contentContainerStyle={styles.listContent}
-        {...(Platform.isTV
-          ? {
-              snapToAlignment: 'start' as const,
-            }
-          : {})}
-        renderItem={({ item }) => {
-          const isSelected = selectedCategory === item;
-          const isFav = item === FAVORITES_CATEGORY;
+      {/* Category List wrapped in flex: 1 View */}
+      <View style={styles.listWrapper}>
+        <FlatList
+          data={categories}
+          keyExtractor={(item) => item}
+          style={styles.flatList}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+          initialNumToRender={20}
+          maxToRenderPerBatch={15}
+          windowSize={7}
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => {
+            const isSelected = selectedCategory === item;
+            const isFav = item === FAVORITES_CATEGORY;
 
-          return (
-            <Pressable
-              {...(Platform.isTV ? { scrollSnapAlign: 'center' as const } : {})}
-              style={({ focused }) => [
-                styles.categoryItem,
-                isSelected && styles.categoryItemSelected,
-                focused && styles.categoryItemFocused,
-              ]}
-              onPress={() => selectCategory(item)}
-            >
-              <Text
-                style={[
-                  styles.categoryText,
-                  isSelected && styles.categoryTextSelected,
-                  isFav && styles.favText,
+            return (
+              <Pressable
+                style={({ focused }) => [
+                  styles.categoryItem,
+                  isSelected && styles.categoryItemSelected,
+                  focused && styles.categoryItemFocused,
                 ]}
-                numberOfLines={1}
+                onPress={() => selectCategory(item)}
               >
-                {isFav && favoriteChannels.length > 0 ? `★ Favs (${favoriteChannels.length})` : item}
-              </Text>
-            </Pressable>
-          );
-        }}
-      />
+                <Text
+                  style={[
+                    styles.categoryText,
+                    isSelected && styles.categoryTextSelected,
+                    isFav && styles.favText,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {isFav && favoriteChannels.length > 0 ? `★ Favs (${favoriteChannels.length})` : item}
+                </Text>
+              </Pressable>
+            );
+          }}
+        />
+      </View>
     </View>
   );
 }
@@ -106,6 +99,7 @@ const styles = StyleSheet.create({
     width: 160,
     minWidth: 160,
     maxWidth: 160,
+    height: '100%',
     flexShrink: 0,
     backgroundColor: '#0A0F1D',
     borderRightWidth: 1,
@@ -114,9 +108,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingBottom: 12,
   },
-  flatList: {
+  listWrapper: {
     flex: 1,
     width: '100%',
+  },
+  flatList: {
+    width: '100%',
+    height: '100%',
   },
   header: {
     marginBottom: 10,
@@ -184,7 +182,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   listContent: {
-    paddingBottom: 30,
+    flexGrow: 1,
+    paddingBottom: 24,
   },
   categoryItem: {
     paddingHorizontal: 8,

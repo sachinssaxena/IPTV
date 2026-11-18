@@ -362,7 +362,7 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
   useTVEventHandler(handleTVEvent);
 
   return (
-    <View style={[styles.container, { height: windowHeight, width: windowWidth }]}>
+    <View style={styles.container}>
       {/* Category / Playlist Drawer */}
       {!isFullscreen && (
         <TVDrawer

@@ -26,11 +26,8 @@ export const TVChannelCard = React.memo(function TVChannelCard({
   onSelect,
   onToggleFavorite,
 }: TVChannelCardProps) {
-  const tvItemProps = Platform.isTV ? { scrollSnapAlign: 'center' as const } : undefined;
-
   return (
     <Pressable
-      {...tvItemProps}
       hasTVPreferredFocus={hasTVPreferredFocus}
       style={({ focused }) => [
         styles.card,

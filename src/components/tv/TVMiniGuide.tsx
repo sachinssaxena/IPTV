@@ -150,23 +150,25 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
         </Text>
       </View>
 
-      {/* Virtualized Channel List */}
-      <FlatList
-        ref={flatListRef}
-        data={channels}
-        keyExtractor={keyExtractor}
-        style={[styles.list, { height: effectiveHeight - 80, flexGrow: 1, flexShrink: 1 }]}
-        contentContainerStyle={styles.listContent}
-        getItemLayout={getItemLayout}
-        initialNumToRender={10}
-        maxToRenderPerBatch={6}
-        updateCellsBatchingPeriod={30}
-        windowSize={Platform.isTV ? 4 : 7}
-        removeClippedSubviews={false}
-        showsVerticalScrollIndicator={false}
-        onScrollToIndexFailed={() => {}}
-        renderItem={renderItem}
-      />
+      {/* Virtualized Channel List wrapped in flex: 1 View */}
+      <View style={styles.listWrapper}>
+        <FlatList
+          ref={flatListRef}
+          data={channels}
+          keyExtractor={keyExtractor}
+          style={styles.list}
+          contentContainerStyle={styles.listContent}
+          getItemLayout={getItemLayout}
+          initialNumToRender={10}
+          maxToRenderPerBatch={6}
+          updateCellsBatchingPeriod={30}
+          windowSize={Platform.isTV ? 4 : 7}
+          removeClippedSubviews={false}
+          showsVerticalScrollIndicator={false}
+          onScrollToIndexFailed={() => {}}
+          renderItem={renderItem}
+        />
+      </View>
     </View>
   );
 }
@@ -185,6 +187,18 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingHorizontal: 12,
     paddingBottom: 16,
+  },
+  listWrapper: {
+    flex: 1,
+    width: '100%',
+  },
+  list: {
+    width: '100%',
+    height: '100%',
+  },
+  listContent: {
+    flexGrow: 1,
+    paddingBottom: 24,
   },
   header: {
     paddingBottom: 12,
@@ -226,13 +240,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 3,
   },
-  list: {
-    flex: 1,
-    width: '100%',
-  },
-  listContent: {
-    paddingBottom: 20,
-  },
+
   channelRow: {
     height: ITEM_HEIGHT,
     marginBottom: ITEM_MARGIN,
