@@ -198,7 +198,7 @@ export function TVChannelList({
           ref={flatListRef}
           data={filteredChannels}
           keyExtractor={keyExtractor}
-          style={styles.flatList}
+          style={[styles.flatList, { minHeight: windowHeight - 90 }]}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}
@@ -222,9 +222,6 @@ const styles = StyleSheet.create({
     minWidth: 290,
     maxWidth: 290,
     flexShrink: 0,
-    alignSelf: 'stretch',
-    height: '100%',
-    maxHeight: '100%',
     backgroundColor: '#0F172A',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',

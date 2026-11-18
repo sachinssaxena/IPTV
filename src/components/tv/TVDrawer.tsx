@@ -55,7 +55,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       <FlatList
         data={categories}
         keyExtractor={(item) => item}
-        style={styles.flatList}
+        style={[styles.flatList, { minHeight: windowHeight - 140 }]}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews={false}
         initialNumToRender={20}
@@ -105,9 +105,6 @@ const styles = StyleSheet.create({
     minWidth: 160,
     maxWidth: 160,
     flexShrink: 0,
-    alignSelf: 'stretch',
-    height: '100%',
-    maxHeight: '100%',
     backgroundColor: '#0A0F1D',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
