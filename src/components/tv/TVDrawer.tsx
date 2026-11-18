@@ -1,5 +1,17 @@
-import React, { useRef, useEffect, useCallback, forwardRef, useImperativeHandle } from 'react';
-import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
+import React, { useRef, useEffect, useCallback, forwardRef, useImperativeHandle, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  FlatList,
+  Pressable,
+  Platform,
+  useWindowDimensions,
+  Dimensions,
+  TVFocusGuideView,
+} from 'react-native';
+// @ts-ignore
+import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
 export interface TVDrawerRef {
@@ -26,6 +38,7 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
 
   const flatListRef = useRef<FlatList<string>>(null);
   const activeItemRef = useRef<any>(null);
+  const [activeDestination, setActiveDestination] = useState<any>(null);
   const selectedIndex = categories.findIndex((c) => c === selectedCategory);
 
   useImperativeHandle(
@@ -43,9 +56,17 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
           } catch {}
         }
         setTimeout(() => {
-          activeItemRef.current?.requestTVFocus?.();
-          activeItemRef.current?.focus?.();
-        }, 40);
+          if (activeItemRef.current) {
+            try {
+              Commands.requestTVFocus(activeItemRef.current);
+            } catch (e) {
+              console.warn('Commands.requestTVFocus error:', e);
+            }
+            try {
+              Commands.focus(activeItemRef.current);
+            } catch {}
+          }
+        }, 50);
       },
     }),
     [selectedIndex]
@@ -112,8 +133,11 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
 
       <Text style={styles.sectionHeader}>CATEGORIES</Text>
 
-      {/* Category List wrapped in flex: 1 View */}
-      <View style={styles.listWrapper}>
+      {/* Category List wrapped in TVFocusGuideView with active destination */}
+      <TVFocusGuideView
+        destinations={activeDestination ? [activeDestination] : undefined}
+        style={styles.listWrapper}
+      >
         <FlatList
           ref={flatListRef}
           data={categories}
@@ -132,7 +156,14 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
 
             return (
               <Pressable
-                ref={isSelected ? activeItemRef : undefined}
+                ref={(instance) => {
+                  if (isSelected && instance) {
+                    activeItemRef.current = instance;
+                    if (activeDestination !== instance) {
+                      setActiveDestination(instance);
+                    }
+                  }
+                }}
                 hasTVPreferredFocus={isSelected}
                 style={({ focused }) => [
                   styles.categoryItem,
@@ -155,7 +186,7 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
             );
           }}
         />
-      </View>
+      </TVFocusGuideView>
     </View>
   );
 });
