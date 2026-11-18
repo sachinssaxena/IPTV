@@ -131,7 +131,7 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
   if (!visible) return null;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { height: effectiveHeight }]}>
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
@@ -159,8 +159,8 @@ export function TVMiniGuide({ visible, onClose, onSelectChannel }: TVMiniGuidePr
           style={styles.list}
           contentContainerStyle={styles.listContent}
           getItemLayout={getItemLayout}
-          initialNumToRender={10}
-          maxToRenderPerBatch={6}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
           updateCellsBatchingPeriod={30}
           windowSize={Platform.isTV ? 4 : 7}
           removeClippedSubviews={false}
@@ -180,6 +180,8 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     width: 320,
+    height: '100%',
+    maxHeight: '100%',
     backgroundColor: 'rgba(15, 23, 42, 0.94)',
     borderRightWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',

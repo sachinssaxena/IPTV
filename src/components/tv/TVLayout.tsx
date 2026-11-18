@@ -421,6 +421,8 @@ export function TVLayout({ onOpenOnboarding }: TVLayoutProps) {
             onClose={() => setShowMiniGuide(false)}
             onSelectChannel={(channel) => {
               selectChannel(channel);
+              setShowMiniGuide(false);
+              osdTriggerRef.current?.();
             }}
           />
         )}
