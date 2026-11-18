@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useEffect, useCallback } from 'react';
 import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
@@ -8,12 +8,43 @@ interface TVDrawerProps {
   onFocusPanel?: () => void;
 }
 
+const CATEGORY_ITEM_STRIDE = 34;
+
 export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TVDrawerProps) {
   const activePlaylist = usePlaylistStore((state) => state.activePlaylist);
   const categories = usePlaylistStore((state) => state.categories);
   const favoriteChannels = usePlaylistStore((state) => state.favoriteChannels);
   const selectedCategory = usePlaylistStore((state) => state.selectedCategory);
   const selectCategory = usePlaylistStore((state) => state.selectCategory);
+
+  const flatListRef = useRef<FlatList<string>>(null);
+  const selectedIndex = categories.findIndex((c) => c === selectedCategory);
+
+  useEffect(() => {
+    if (selectedIndex >= 0 && flatListRef.current) {
+      const timer = setTimeout(() => {
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: selectedIndex,
+            animated: false,
+            viewPosition: 0.3,
+          });
+        } catch {
+          // ignore layout timing races during initial load
+        }
+      }, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedIndex]);
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<string> | null | undefined, index: number) => ({
+      length: CATEGORY_ITEM_STRIDE,
+      offset: CATEGORY_ITEM_STRIDE * index,
+      index,
+    }),
+    []
+  );
 
   return (
     <View onFocus={onFocusPanel} style={styles.container}>
@@ -53,6 +84,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
       {/* Category List wrapped in flex: 1 View */}
       <View style={styles.listWrapper}>
         <FlatList
+          ref={flatListRef}
           data={categories}
           keyExtractor={(item) => item}
           style={styles.flatList}
@@ -61,6 +93,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
           initialNumToRender={20}
           maxToRenderPerBatch={15}
           windowSize={7}
+          getItemLayout={getItemLayout}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
             const isSelected = selectedCategory === item;
@@ -68,6 +101,7 @@ export function TVDrawer({ onOpenPlaylistModal, onOpenSearch, onFocusPanel }: TV
 
             return (
               <Pressable
+                hasTVPreferredFocus={isSelected}
                 style={({ focused }) => [
                   styles.categoryItem,
                   isSelected && styles.categoryItemSelected,
