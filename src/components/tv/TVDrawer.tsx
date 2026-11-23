@@ -8,8 +8,8 @@ import {
   Platform,
   useWindowDimensions,
   Dimensions,
-  TVFocusGuideView,
 } from 'react-native';
+import { TVFocusGuideView } from '@/utils/tv';
 import { TVCommands } from '@/utils/tvCommands';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
