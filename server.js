@@ -118,11 +118,14 @@ async function handleProxy(req, res, parsedUrl) {
     });
 
     const contentType = upstreamRes.headers.get('content-type') || '';
+    const arrayBuf = await upstreamRes.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    const textStart = buffer.subarray(0, 10).toString('utf-8').trim();
     const isM3u8 =
+      textStart.startsWith('#EXTM3U') ||
       contentType.includes('mpegurl') ||
       contentType.includes('m3u8') ||
-      targetUrl.includes('.m3u8') ||
-      targetUrl.includes('playlist');
+      targetUrl.includes('.m3u8');
 
     const responseHeaders = {
       'Access-Control-Allow-Origin': '*',
@@ -134,16 +137,16 @@ async function handleProxy(req, res, parsedUrl) {
 
     if (isM3u8) {
       // Read manifest, rewrite URLs, and send as UTF-8
-      const rawText = await upstreamRes.text();
+      const rawText = buffer.toString('utf-8');
       const finalUrl = upstreamRes.url || targetUrl;
       const rewritten = rewriteM3u8(rawText, finalUrl);
-      const buffer = Buffer.from(rewritten, 'utf-8');
+      const outBuf = Buffer.from(rewritten, 'utf-8');
 
       responseHeaders['Content-Type'] = 'application/vnd.apple.mpegurl; charset=utf-8';
-      responseHeaders['Content-Length'] = String(buffer.byteLength);
+      responseHeaders['Content-Length'] = String(outBuf.byteLength);
 
       res.writeHead(upstreamRes.status, responseHeaders);
-      res.end(buffer);
+      res.end(outBuf);
       return;
     }
 
