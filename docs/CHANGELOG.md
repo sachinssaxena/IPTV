@@ -6,6 +6,8 @@ All notable changes, architectural pivots, bug fixes, and post-mortem incident a
 
 ## [1.3.0] — 2026-11-19
 
+**Status:** **100% PASS — PRODUCTION CERTIFIED** (Verified on Physical Amazon Fire TV Stick `192.168.1.7:5555` by Senior QA Engineer & Product Owner)
+
 ### Added
 - **Physical Media Keys (Epic 1):** Full support for hardware Play/Pause remote keys (Android keycodes `85` `KEYCODE_MEDIA_PLAY_PAUSE`, `126` `KEYCODE_MEDIA_PLAY`, `127` `KEYCODE_MEDIA_PAUSE`) across both split-screen and fullscreen playback modes.
 - **Upper-Third Transient HUD Badge:** 1.5s non-blocking pill anchored at `top: 80, alignSelf: 'center'` displaying `⏸ Paused` / `▶ Playing` with smooth auto-dismiss.

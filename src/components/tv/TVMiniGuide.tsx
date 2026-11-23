@@ -10,8 +10,7 @@ import {
   useWindowDimensions,
   Dimensions,
 } from 'react-native';
-// @ts-ignore
-import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
+import { TVCommands } from '@/utils/tvCommands';
 import { Channel } from '@/types/iptv';
 import { usePlaylistStore } from '@/stores/playlistStore';
 
@@ -90,11 +89,7 @@ export const TVMiniGuide = forwardRef<TVMiniGuideRef, TVMiniGuideProps>(function
 
         const targetNode = itemRefs.current[targetIdx];
         if (targetNode) {
-          try {
-            Commands.requestTVFocus(targetNode);
-          } catch (e) {
-            console.warn('TVMiniGuide requestTVFocus error:', e);
-          }
+          TVCommands.requestTVFocus(targetNode);
         }
       },
     }),

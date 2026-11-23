@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, View, Text, FlatList, Pressable, Platform, useWindowDimensions, Dimensions } from 'react-native';
-// @ts-ignore
-import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
+import { TVCommands } from '@/utils/tvCommands';
 import { usePlaylistStore, ALL_CHANNELS_CATEGORY, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 import { TVChannelCard, CHANNEL_ITEM_STRIDE } from '@/components/tv/TVChannelCard';
 import { Channel } from '@/types/iptv';
@@ -140,11 +139,7 @@ export const TVChannelList = forwardRef<TVChannelListRef, TVChannelListProps>(fu
 
         const targetNode = itemRefs.current[targetIdx];
         if (targetNode) {
-          try {
-            Commands.requestTVFocus(targetNode);
-          } catch (e) {
-            console.warn('TVChannelList requestTVFocus error:', e);
-          }
+          TVCommands.requestTVFocus(targetNode);
         }
       },
     }),

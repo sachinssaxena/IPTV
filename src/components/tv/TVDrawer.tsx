@@ -10,8 +10,7 @@ import {
   Dimensions,
   TVFocusGuideView,
 } from 'react-native';
-// @ts-ignore
-import { Commands } from 'react-native/Libraries/Components/View/ViewNativeComponent';
+import { TVCommands } from '@/utils/tvCommands';
 import { usePlaylistStore, FAVORITES_CATEGORY } from '@/stores/playlistStore';
 
 export interface TVDrawerRef {
@@ -57,14 +56,7 @@ export const TVDrawer = forwardRef<TVDrawerRef, TVDrawerProps>(function TVDrawer
         }
         setTimeout(() => {
           if (activeItemRef.current) {
-            try {
-              Commands.requestTVFocus(activeItemRef.current);
-            } catch (e) {
-              console.warn('Commands.requestTVFocus error:', e);
-            }
-            try {
-              Commands.focus(activeItemRef.current);
-            } catch {}
+            TVCommands.requestTVFocus(activeItemRef.current);
           }
         }, 50);
       },
