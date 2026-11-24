@@ -1,4 +1,5 @@
 const { getDefaultConfig } = require('expo/metro-config');
+const { Readable } = require('stream');
 
 const config = getDefaultConfig(__dirname);
 
@@ -93,17 +94,55 @@ async function handleProxy(req, res) {
     };
 
     const contentType = upstreamRes.headers.get('content-type') || '';
-    const arrayBuf = await upstreamRes.arrayBuffer();
-    const buffer = Buffer.from(arrayBuf);
-    const textStart = buffer.subarray(0, 10).toString('utf-8').trim();
+    const cleanUrl = targetUrl.split('?')[0].toLowerCase();
+    const isSegment =
+      cleanUrl.endsWith('.ts') ||
+      cleanUrl.endsWith('.key') ||
+      cleanUrl.endsWith('.m4s') ||
+      cleanUrl.endsWith('.mp4') ||
+      cleanUrl.endsWith('.aac') ||
+      contentType.includes('video/') ||
+      contentType.includes('audio/');
+
+    if (isSegment) {
+      if (contentType) responseHeaders['Content-Type'] = contentType;
+      const contentLength = upstreamRes.headers.get('content-length');
+      if (contentLength) responseHeaders['Content-Length'] = contentLength;
+      const contentRange = upstreamRes.headers.get('content-range');
+      if (contentRange) responseHeaders['Content-Range'] = contentRange;
+      const acceptRanges = upstreamRes.headers.get('accept-ranges');
+      if (acceptRanges) responseHeaders['Accept-Ranges'] = acceptRanges;
+
+      res.writeHead(upstreamRes.status, responseHeaders);
+
+      if (req.method === 'HEAD' || !upstreamRes.body) {
+        res.end();
+        return;
+      }
+
+      // Stream TS / binary chunks directly from untouched body stream
+      // @ts-ignore
+      const nodeStream = Readable.fromWeb(upstreamRes.body);
+      nodeStream.on('error', (err) => {
+        console.warn('Proxy streaming error:', err.message);
+        if (!res.headersSent) {
+          res.writeHead(502);
+        }
+        res.end();
+      });
+      nodeStream.pipe(res);
+      return;
+    }
+
+    const rawText = await upstreamRes.text();
     const isM3u8 =
-      textStart.startsWith('#EXTM3U') ||
+      rawText.trim().startsWith('#EXTM3U') ||
       contentType.includes('mpegurl') ||
       contentType.includes('m3u8') ||
-      targetUrl.includes('.m3u8');
+      cleanUrl.endsWith('.m3u8') ||
+      cleanUrl.endsWith('.m3u');
 
     if (isM3u8) {
-      const rawText = buffer.toString('utf-8');
       const finalUrl = upstreamRes.url || targetUrl;
       const rewritten = rewriteM3u8(rawText, finalUrl);
       const outBuf = Buffer.from(rewritten, 'utf-8');
@@ -117,15 +156,10 @@ async function handleProxy(req, res) {
     }
 
     if (contentType) responseHeaders['Content-Type'] = contentType;
-    const contentLength = upstreamRes.headers.get('content-length');
-    if (contentLength) responseHeaders['Content-Length'] = contentLength;
-    const contentRange = upstreamRes.headers.get('content-range');
-    if (contentRange) responseHeaders['Content-Range'] = contentRange;
-    const acceptRanges = upstreamRes.headers.get('accept-ranges');
-    if (acceptRanges) responseHeaders['Accept-Ranges'] = acceptRanges;
-
+    const fallbackBuf = Buffer.from(rawText, 'utf-8');
+    responseHeaders['Content-Length'] = String(fallbackBuf.byteLength);
     res.writeHead(upstreamRes.status, responseHeaders);
-    res.end(buffer);
+    res.end(fallbackBuf);
   } catch (err) {
     console.warn(`Proxy failed for ${targetUrl}:`, err.message);
     if (!res.headersSent) {

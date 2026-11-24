@@ -1,12 +1,9 @@
 // @ts-check
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import { Readable } from 'stream';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { Readable } = require('stream');
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 const DIST_DIR = path.join(__dirname, 'dist');
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const HOST = '0.0.0.0';
@@ -118,14 +115,15 @@ async function handleProxy(req, res, parsedUrl) {
     });
 
     const contentType = upstreamRes.headers.get('content-type') || '';
-    const arrayBuf = await upstreamRes.arrayBuffer();
-    const buffer = Buffer.from(arrayBuf);
-    const textStart = buffer.subarray(0, 10).toString('utf-8').trim();
-    const isM3u8 =
-      textStart.startsWith('#EXTM3U') ||
-      contentType.includes('mpegurl') ||
-      contentType.includes('m3u8') ||
-      targetUrl.includes('.m3u8');
+    const cleanUrl = targetUrl.split('?')[0].toLowerCase();
+    const isSegment =
+      cleanUrl.endsWith('.ts') ||
+      cleanUrl.endsWith('.key') ||
+      cleanUrl.endsWith('.m4s') ||
+      cleanUrl.endsWith('.mp4') ||
+      cleanUrl.endsWith('.aac') ||
+      contentType.includes('video/') ||
+      contentType.includes('audio/');
 
     const responseHeaders = {
       'Access-Control-Allow-Origin': '*',
@@ -135,9 +133,47 @@ async function handleProxy(req, res, parsedUrl) {
       'Cache-Control': 'no-cache, no-store, must-revalidate',
     };
 
+    // If it is a video segment or key, stream directly without reading text into memory
+    if (isSegment) {
+      if (contentType) responseHeaders['Content-Type'] = contentType;
+      const contentLength = upstreamRes.headers.get('content-length');
+      if (contentLength) responseHeaders['Content-Length'] = contentLength;
+      const contentRange = upstreamRes.headers.get('content-range');
+      if (contentRange) responseHeaders['Content-Range'] = contentRange;
+      const acceptRanges = upstreamRes.headers.get('accept-ranges');
+      if (acceptRanges) responseHeaders['Accept-Ranges'] = acceptRanges;
+
+      res.writeHead(upstreamRes.status, responseHeaders);
+
+      if (req.method === 'HEAD' || !upstreamRes.body) {
+        res.end();
+        return;
+      }
+
+      // Stream TS / binary chunks directly from untouched body stream
+      // @ts-ignore
+      const nodeStream = Readable.fromWeb(upstreamRes.body);
+      nodeStream.on('error', (err) => {
+        console.warn('Proxy streaming error:', err.message);
+        if (!res.headersSent) {
+          res.writeHead(502);
+        }
+        res.end();
+      });
+      nodeStream.pipe(res);
+      return;
+    }
+
+    // Otherwise, parse as M3U8 manifest and rewrite segment URIs
+    const rawText = await upstreamRes.text();
+    const isM3u8 =
+      rawText.trim().startsWith('#EXTM3U') ||
+      contentType.includes('mpegurl') ||
+      contentType.includes('m3u8') ||
+      cleanUrl.endsWith('.m3u8') ||
+      cleanUrl.endsWith('.m3u');
+
     if (isM3u8) {
-      // Read manifest, rewrite URLs, and send as UTF-8
-      const rawText = buffer.toString('utf-8');
       const finalUrl = upstreamRes.url || targetUrl;
       const rewritten = rewriteM3u8(rawText, finalUrl);
       const outBuf = Buffer.from(rewritten, 'utf-8');
@@ -150,36 +186,12 @@ async function handleProxy(req, res, parsedUrl) {
       return;
     }
 
-    // Binary / TS segments
+    // Generic fallback for non-segment non-M3U8 responses
     if (contentType) responseHeaders['Content-Type'] = contentType;
-
-    const contentLength = upstreamRes.headers.get('content-length');
-    if (contentLength) responseHeaders['Content-Length'] = contentLength;
-
-    const contentRange = upstreamRes.headers.get('content-range');
-    if (contentRange) responseHeaders['Content-Range'] = contentRange;
-
-    const acceptRanges = upstreamRes.headers.get('accept-ranges');
-    if (acceptRanges) responseHeaders['Accept-Ranges'] = acceptRanges;
-
+    const fallbackBuf = Buffer.from(rawText, 'utf-8');
+    responseHeaders['Content-Length'] = String(fallbackBuf.byteLength);
     res.writeHead(upstreamRes.status, responseHeaders);
-
-    if (req.method === 'HEAD' || !upstreamRes.body) {
-      res.end();
-      return;
-    }
-
-    // Stream TS chunks directly to client
-    // @ts-ignore
-    const nodeStream = Readable.fromWeb(upstreamRes.body);
-    nodeStream.on('error', (err) => {
-      console.warn('Proxy streaming error:', err.message);
-      if (!res.headersSent) {
-        res.writeHead(502);
-      }
-      res.end();
-    });
-    nodeStream.pipe(res);
+    res.end(fallbackBuf);
   } catch (err) {
     console.warn(`Proxy failed for ${targetUrl}:`, err.message);
     if (!res.headersSent) {
