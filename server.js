@@ -114,16 +114,33 @@ async function handleProxy(req, res, parsedUrl) {
       redirect: 'follow',
     });
 
-    const contentType = upstreamRes.headers.get('content-type') || '';
+    const contentType = (upstreamRes.headers.get('content-type') || '').toLowerCase();
     const cleanUrl = targetUrl.split('?')[0].toLowerCase();
+
+    // Check if explicitly an M3U8 manifest
+    const isExplicitM3u8 =
+      cleanUrl.endsWith('.m3u8') ||
+      cleanUrl.endsWith('.m3u') ||
+      contentType.includes('mpegurl') ||
+      contentType.includes('application/x-mpegurl');
+
+    // Known media segments, keys, init fragments, or binary media chunks
     const isSegment =
-      cleanUrl.endsWith('.ts') ||
-      cleanUrl.endsWith('.key') ||
-      cleanUrl.endsWith('.m4s') ||
-      cleanUrl.endsWith('.mp4') ||
-      cleanUrl.endsWith('.aac') ||
-      contentType.includes('video/') ||
-      contentType.includes('audio/');
+      !isExplicitM3u8 &&
+      (cleanUrl.endsWith('.ts') ||
+        cleanUrl.endsWith('.key') ||
+        cleanUrl.endsWith('.m4s') ||
+        cleanUrl.endsWith('.mp4') ||
+        cleanUrl.endsWith('.aac') ||
+        cleanUrl.endsWith('.mp3') ||
+        cleanUrl.endsWith('.vtt') ||
+        cleanUrl.includes('/seg/') ||
+        cleanUrl.includes('/segment') ||
+        cleanUrl.includes('/fragment') ||
+        cleanUrl.includes('/chunks') ||
+        contentType.includes('video/') ||
+        contentType.includes('audio/') ||
+        contentType.includes('image/'));
 
     const responseHeaders = {
       'Access-Control-Allow-Origin': '*',
@@ -133,7 +150,7 @@ async function handleProxy(req, res, parsedUrl) {
       'Cache-Control': 'no-cache, no-store, must-revalidate',
     };
 
-    // If it is a video segment or key, stream directly without reading text into memory
+    // If it is a video segment, key, or binary stream chunk, pipe directly to client
     if (isSegment) {
       if (contentType) responseHeaders['Content-Type'] = contentType;
       const contentLength = upstreamRes.headers.get('content-length');
@@ -150,7 +167,7 @@ async function handleProxy(req, res, parsedUrl) {
         return;
       }
 
-      // Stream TS / binary chunks directly from untouched body stream
+      // Stream binary chunks directly from untouched body stream without buffering
       // @ts-ignore
       const nodeStream = Readable.fromWeb(upstreamRes.body);
       nodeStream.on('error', (err) => {
@@ -164,16 +181,16 @@ async function handleProxy(req, res, parsedUrl) {
       return;
     }
 
-    // Otherwise, parse as M3U8 manifest and rewrite segment URIs
-    const rawText = await upstreamRes.text();
-    const isM3u8 =
-      rawText.trim().startsWith('#EXTM3U') ||
-      contentType.includes('mpegurl') ||
-      contentType.includes('m3u8') ||
-      cleanUrl.endsWith('.m3u8') ||
-      cleanUrl.endsWith('.m3u');
+    // For playlists or ambiguous payloads: read raw bytes into Buffer
+    // Crucial: We NEVER call upstreamRes.text() on unknown payloads because UTF-8 decoding
+    // corrupts non-UTF-8 binary segments (e.g. fMP4 segments masquerading with .json or other extensions)
+    const arrayBuf = await upstreamRes.arrayBuffer();
+    const rawBuf = Buffer.from(arrayBuf);
+    const textStart = rawBuf.subarray(0, 10).toString('utf-8').trimStart();
+    const isM3u8 = isExplicitM3u8 || textStart.startsWith('#EXTM3U');
 
     if (isM3u8) {
+      const rawText = rawBuf.toString('utf-8');
       const finalUrl = upstreamRes.url || targetUrl;
       const rewritten = rewriteM3u8(rawText, finalUrl);
       const outBuf = Buffer.from(rewritten, 'utf-8');
@@ -186,12 +203,11 @@ async function handleProxy(req, res, parsedUrl) {
       return;
     }
 
-    // Generic fallback for non-segment non-M3U8 responses
+    // Binary / non-manifest fallback: ALWAYS send raw pristine buffer
     if (contentType) responseHeaders['Content-Type'] = contentType;
-    const fallbackBuf = Buffer.from(rawText, 'utf-8');
-    responseHeaders['Content-Length'] = String(fallbackBuf.byteLength);
+    responseHeaders['Content-Length'] = String(rawBuf.length);
     res.writeHead(upstreamRes.status, responseHeaders);
-    res.end(fallbackBuf);
+    res.end(rawBuf);
   } catch (err) {
     console.warn(`Proxy failed for ${targetUrl}:`, err.message);
     if (!res.headersSent) {
