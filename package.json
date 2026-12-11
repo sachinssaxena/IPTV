@@ -2,6 +2,7 @@
   "name": "iptv",
   "main": "expo-router/entry",
   "version": "1.0.0",
+  "license": "MIT",
   "scripts": {
     "postinstall": "patch-package",
     "prebuild": "DEBUG=expo:* expo prebuild --clean",

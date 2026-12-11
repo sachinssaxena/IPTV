@@ -250,3 +250,22 @@ IPTv is engineered from the ground up for the **Amazon Fire TV Alexa Voice Remot
 | **Web Browser** | **`M` Key** | Toggle Mute / Unmute (bypasses browser autoplay restrictions) |
 
 > For an in-depth visual guide and living-room ergonomics, consult the **[10-Foot D-Pad Remote Navigation User Manual](docs/DPAD_USER_MANUAL.md)**.
+
+---
+
+## Disclaimer
+
+This application is a media player client only. It uses the public [iptv-org/iptv](https://github.com/iptv-org/iptv) repository solely as an external source of publicly available M3U/M3U8 playlists (or user-provided playlist URLs).
+
+- **No Content Ownership:** We do **not** own, host, produce, distribute, or control any of the media content, TV channels, or individual streams accessible through the player.
+- **Third-Party Streams:** All streams are served directly from third-party broadcasters and external URLs. Availability, stream quality, geo-restrictions, and licensing rights belong exclusively to their respective content owners and providers.
+- **No Endorsement / Liability:** Inclusion of any playlist source does not imply endorsement. Users are responsible for ensuring they have the legal right to access any streams they load or play in their jurisdiction.
+
+---
+
+## License
+
+This project is licensed under the **[MIT License](LICENSE)**, selected for full compatibility with the project's dependencies:
+- **MIT:** Expo, React, React Native (`react-native-tvos`), Zustand, `iptv-playlist-parser`, and supporting React Native / Expo packages
+- **Apache-2.0:** `hls.js`, TypeScript
+- **The Unlicense (Public Domain):** [iptv-org/iptv](https://github.com/iptv-org/iptv) (used strictly as a playlist directory source)
